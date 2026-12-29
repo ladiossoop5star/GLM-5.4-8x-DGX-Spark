@@ -1,0 +1,71 @@
+--- a/vllm/models/deepseek_v32/attention.py
++++ b/vllm/models/deepseek_v32/attention.py
+@@ -626,6 +626,9 @@
+         else:
+             mqa_q_arg = (ql_nope[:num_actual], mqa_q[:num_actual])
+ 
++        from vllm import gather54
++        by_kv = (not self.use_pcp and not self._fp8_query
++                 and gather54.enabled(self.impl,attn_metadata,num_actual))
+         shardq = attn_metadata.shardq
+         mqa_metadata = attn_metadata
+         if self.use_pcp and self.impl.dcp_world_size > self.impl.pcp_world_size:
+@@ -637,7 +640,7 @@
+             if isinstance(mqa_q_arg, tuple):
+                 mqa_q_arg = torch.cat(mqa_q_arg, dim=-1)
+             assert self.dcp_manager.query_gather is not None
+-            mqa_q_arg = self.dcp_manager.query_gather(mqa_q_arg)
++            if not by_kv: mqa_q_arg = self.dcp_manager.query_gather(mqa_q_arg)
+         if shardq is not None:
+             decode_q, mqa_q_arg = shard_q(mqa_q_arg, shardq)
+             decode_out = None
+@@ -647,13 +650,15 @@
+                     decode_q, kv_cache, attn_metadata, self
+                 )
+             mqa_metadata = shardq.attn_metadata
+-        attn_out, lse = self.impl.forward_mqa(  # type: ignore[attr-defined]
+-            mqa_q_arg, kv_cache, mqa_metadata, self
+-        )
++        if by_kv:
++            attn_out,lse = gather54.prefix(self.impl,mqa_metadata,mqa_q_arg,
++                kv_cache,self.impl.topk_indices_buffer[:num_actual])
++        else:
++            attn_out,lse = self.impl.forward_mqa(mqa_q_arg,kv_cache,mqa_metadata,self)
+         if shardq is not None:
+             attn_out = unshard_out(attn_out, shardq, decode_out)
+ 
+-        if self.impl.dcp_world_size > 1:
++        if self.impl.dcp_world_size > 1 and not by_kv:
+             assert lse is not None and self.dcp_manager is not None
+             seq_lens: torch.Tensor | None
+             query_start_loc: torch.Tensor | None
+--- a/vllm/model_executor/layers/sparse_attn_indexer.py
++++ b/vllm/model_executor/layers/sparse_attn_indexer.py
+@@ -231,6 +231,12 @@
+     # Gather along dim 0 and let the selector read the rank-major
+     # [world_size, rows, topk, 2] result: a dim-1 gather would reorder it into
+     # [rows, world_size * topk, 2] with a full extra copy.
++    if (dcp_world_size==8 and topk_tokens==2048 and 512<=packed.shape[0]<=8192
++            and not torch.cuda.is_current_stream_capturing()):
++        from vllm.select54 import select_rows54
++        logger.info_once("GLM54 exact eight-way indexer row selection active")
++        select_rows54(packed,topk_indices,score_bits,id_bits,get_dcp_group().device_group)
++        return
+     gathered = get_dcp_group().all_gather(packed, dim=0)
+     stable_topk_from_gathered_candidates_cutedsl(
+         gathered.view(dcp_world_size, *packed.shape),
+--- a/vllm/models/glm_loop/nvidia/attention.py
++++ b/vllm/models/glm_loop/nvidia/attention.py
+@@ -2126,6 +2126,12 @@
+             pref_merged = finalize_mla_pcp_decode(pref_merged, self.num_heads)
+             return torch.cat([dec_merged, pref_merged], dim=0)
+ 
++        from vllm import gather54
++        if gather54.enabled(impl,source_metadata,num_actual):
++            p,pl = gather54.prefix(impl,source_metadata,q,source_kv_cache,topk)
++            w,wl = impl.forward_sparse_bank(self.loop_window_bank,q,kv_cache,
++                window_indices,attn_metadata,via_index_group=False)
++            return merge_banks(p,pl,w[:num_actual,:q.shape[1]],wl[:num_actual,:q.shape[1]])
+         # DCP-only (PCP == 1, DCP > 1): gather Q heads over DCP, attend this
+         # rank's prefix shard plus the replicated window on rank 0, then combine.
+         assert self.dcp_manager.query_gather is not None

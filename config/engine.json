@@ -1,0 +1,121 @@
+{
+  "environment": {
+    "VLLM_NO_USAGE_STATS": "1",
+    "DO_NOT_TRACK": "1",
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS": "1800",
+    "VLLM_ENGINE_READY_TIMEOUT_S": "7200",
+    "VLLM_CACHE_ROOT": "/compile-cache/vllm",
+    "TRITON_CACHE_DIR": "/compile-cache/triton",
+    "TORCHINDUCTOR_CACHE_DIR": "/compile-cache/inductor",
+    "DG_JIT_CACHE_DIR": "/compile-cache/deep_gemm",
+    "TORCH_CUDA_ARCH_LIST": "12.1a",
+    "FLASHINFER_CUDA_ARCH_LIST": "12.1a",
+    "FLASHINFER_NVCC_THREADS": "1",
+    "MAX_JOBS": "2",
+    "VLLM_USE_FLASHINFER_SAMPLER": "0",
+    "VLLM_SPARSE_INDEXER_MAX_LOGITS_MB": "256",
+    "VLLM_MARLIN_USE_ATOMIC_ADD": "0",
+    "VLLM_SM12X_SPARSE_MLA_SPLITS": "8",
+    "VLLM_SM12X_USE_FLASHINFER": "0",
+    "VLLM_SM12X_FI_MIN_TOKENS": "16",
+    "VLLM_ROCE_1SHOT_ALLREDUCE": "1",
+    "VLLM_ROCE_1SHOT_DCP": "1",
+    "VLLM_ROCE_1SHOT_DEV": "rocep1s0f0",
+    "VLLM_ROCE_1SHOT_LIB": "/opt/flash-syslib/libroce_1shot_verbs.so",
+    "VLLM_ROCE_1SHOT_GID": "3",
+    "VLLM_ALLREDUCE_USE_SYMM_MEM": "0",
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "PYTHONHASHSEED": "42",
+    "NCCL_DEBUG": "WARN",
+    "PYTHONPATH": "/opt/r3:/usr/local/lib/python3.14/dist-packages",
+    "VLLM_GLM_LOOP_SPLIT_STREAM": "256",
+    "VLLM_CACHE_ANSWERS": "1",
+    "VLLM_TOKENIZE_ONCE": "1"
+  },
+  "options": {
+    "--served-model-name": "glm-5.4",
+    "--language-model-only": null,
+    "--disable-custom-all-reduce": null,
+    "--attention-backend": "FLASHMLA_SPARSE",
+    "--kv-cache-dtype": "fp8_ds_mla",
+    "--block-size": "64",
+    "--sparse-indexer-topk-backend": "per_row",
+    "--reasoning-parser": "glm47",
+    "--tool-call-parser": "glm47",
+    "--enable-auto-tool-choice": null,
+    "--tensor-parallel-size": "8",
+    "--pipeline-parallel-size": "1",
+    "--distributed-executor-backend": "mp",
+    "--decode-context-parallel-size": "8",
+    "--cp-kv-cache-interleave-size": "1",
+    "--max-model-len": "1000000",
+    "--max-num-seqs": "16",
+    "--max-num-batched-tokens": "8192",
+    "--gpu-memory-utilization": "0.88",
+    "--kv-cache-memory-bytes": "39000000000",
+    "--nnodes": "8",
+    "--seed": "42",
+    "--no-scheduler-reserve-full-isl": null,
+    "--long-prefill-token-threshold": "8192",
+    "--enable-chunked-prefill": null,
+    "--enable-prefix-caching": null,
+    "--async-scheduling": null,
+    "--no-enable-log-requests": null,
+    "--generation-config": "vllm",
+    "--dcp-comm-backend": "ag_rs",
+    "--no-dcp-q-replicate": null,
+    "--scheduler-cls": "glm54_scheduler.AdaptiveScheduler"
+  },
+  "structured": {
+    "--default-chat-template-kwargs": {
+      "reasoning_effort": "high",
+      "clear_thinking": false
+    },
+    "--override-generation-config": {
+      "temperature": 0.4,
+      "top_p": 0.95,
+      "top_k": 40,
+      "frequency_penalty": 0.3,
+      "repetition_penalty": 1.05
+    },
+    "--speculative-config": {
+      "method": "mtp",
+      "num_speculative_tokens": 2,
+      "draft_sample_method": "probabilistic"
+    },
+    "--compilation-config": {
+      "cudagraph_mode": "FULL",
+      "cudagraph_capture_sizes": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        8,
+        12,
+        16,
+        18,
+        24,
+        36,
+        48
+      ]
+    },
+    "--kv-transfer-config": {
+      "kv_connector": "OffloadingConnector",
+      "kv_role": "kv_both",
+      "kv_load_failure_policy": "recompute",
+      "kv_connector_extra_config": {
+        "spec_name": "LocalDiskOffloadingSpec",
+        "root_dir": "/conversations",
+        "content_of": [
+          "/models/glm-5.4"
+        ],
+        "max_gib": 100,
+        "min_free_gib": 64,
+        "offload_prompt_only": true
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+ARG BASE=vllm/vllm-openai@sha256:81ec2fad27c37c86ad0cc6bec1ba667d84a249eb837cbdc22ea6066a323138a4
+FROM ${BASE} AS compiler
+COPY roce_1shot/roce_1shot_verbs.cpp /tmp/dual.cpp
+RUN g++ -std=c++17 -O3 -Wall -fPIC -shared /tmp/dual.cpp -o /tmp/libroce_dual.so -libverbs -lpthread
+
+FROM ${BASE}
+COPY --from=compiler /tmp/libroce_dual.so /opt/flash-syslib/libroce_1shot_verbs.so
+COPY vllm/ /usr/local/lib/python3.14/dist-packages/vllm/
+COPY scheduler/ /opt/r3/
+COPY licenses/ /opt/glm54/licenses/
+COPY NOTICE /opt/glm54/NOTICE
+ENV PYTHONPATH=/opt/r3:/usr/local/lib/python3.14/dist-packages
+RUN python3 -c "import ctypes as c; x=c.CDLL('/opt/flash-syslib/libroce_1shot_verbs.so'); assert (x.roce_ar_world(),x.roce_ar_rails())==(8,2)"
+LABEL org.opencontainers.image.title="GLM-5.4 TP8 DCP8 FP8 DS MLA"

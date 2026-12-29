@@ -1,0 +1,30 @@
+GLM-5.4 on eight DGX Spark systems
+=================================
+
+This repository ships deployment code and changes to other projects.
+Model parameters, the base container and the fetched upstream source trees
+are separate downloads. Their original terms continue to apply.
+
+* vLLM contributors, https://github.com/vllm-project/vllm (Apache 2.0).
+  Runtime base: vllm/vllm-openai Day-0 ARM64, build g3f71d086c.
+* TonyD / tonyd2wild, GLM-5.4-Int4-Int8Mix-4x-DGX-Spark (Apache 2.0).
+  https://github.com/tonyd2wild/GLM-5.4-Int4-Int8Mix-4x-DGX-Spark
+  Four-rank RoCE, GB10 overlays, loop attention and deployment design.
+  See licenses/NOTICE-CosmicRaisins for inherited kernel credits.
+* willyb23, GLM-5.4-MXFP4-FP8-Dense serving patches (Apache 2.0).
+  https://huggingface.co/willyb23/GLM-5.4-MXFP4-FP8-Dense
+  Only serve/patches 0029, 0030, 0031 and 0033 are fetched.
+* Weights: Tech2wild/GLM-5.4-Int4-Int8Mix derived from zai-org/GLM-5.4-BF16.
+  Review both model cards and licenses before downloading or serving.
+
+Local modifications
+-------------------
+01-eight-ranks.patch changes TonyD's C++ transport, Python communicator
+and CUDA implementation to use eight ranks, guards and revised layouts.
+02-dual-rail-fp8.patch adds two-rail verbs, bounded collectives and strict
+FP8 DS MLA. 03-prefill-indexer.patch adapts vLLM and TonyD attention and
+sparse selection. scripts/assemble.py ports the serving patches to the
+pinned runner, removing unused tier and draft hooks and adapting the API.
+The scheduler, orchestration, gather and selector helpers are maintained
+here. See config/sources.lock.json for file-level provenance. The Apache
+license applying to upstream components is in licenses/Apache-2.0.txt.

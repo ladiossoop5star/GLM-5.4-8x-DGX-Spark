@@ -1,0 +1,596 @@
+--- a/roce_1shot/roce_1shot_verbs.cpp
++++ b/roce_1shot/roce_1shot_verbs.cpp
+@@ -37,15 +37,20 @@
+   uint8_t port_num = 1;
+   ibv_mtu path_mtu = IBV_MTU_4096;
+ 
++  // Select by symmetric rank pair. 4 peers on rail 0, 3 on rail 1.
++  struct Rail {
+   ibv_context* ctx = nullptr;
+   ibv_pd* pd = nullptr;
+   ibv_cq* send_cq = nullptr;
+   ibv_cq* recv_cq = nullptr;
++
++  ibv_mr* mr = nullptr;
++
++  union ibv_gid local_gid {};
++  } rails[2];
++  int rail_for(int peer) const { return 1 - ((peer ^ my_rank) & 1); }
+   ibv_qp* qps[WORLD] = {};
+-  ibv_mr* mr = nullptr;
+-
+   ShmRegion* region = nullptr;
+-  union ibv_gid local_gid {};
+ 
+   uint64_t remote_addrs[WORLD] = {};
+   uint32_t remote_rkeys[WORLD] = {};
+@@ -70,6 +75,7 @@
+   uint64_t sent_seq = 0;
+   uint64_t ready_seq = 0;
+   uint32_t arrived_mask[SLOTS] = {0};
++  uint32_t expected_seq[WORLD] = {};
+   int idle_iters = 0;
+   using Clock = std::chrono::steady_clock;
+   auto begin_wait = Clock::now();
+@@ -94,13 +100,14 @@
+       const uint32_t imm = htonl((static_cast<uint32_t>(my_rank) << 28) |
+                                  (static_cast<uint32_t>(sent_seq) & 0x0FFFFFFFu));
+ 
+-      for (int p = 0; p < WORLD; ++p) {
+-        if (p == my_rank) continue;
++      // Rotate the first destination to spread simultaneous incast.
++      for (int d = 1; d < WORLD; ++d) {
++        int p = (my_rank + d) & (WORLD-1);
+         ibv_sge sge{};
+         const size_t send_off = is_scatter ? (static_cast<size_t>(p) * nbytes) : 0;
+         sge.addr = reinterpret_cast<uint64_t>(&h->region->send_buf[slot][send_off]);
+         sge.length = nbytes;
+-        sge.lkey = h->mr->lkey;
++        sge.lkey = h->rails[h->rail_for(p)].mr->lkey;
+ 
+         ibv_send_wr wr{};
+         wr.wr_id = sent_seq;
+@@ -125,8 +132,11 @@
+       did_work = true;
+     }
+ 
++    for (int which=0; which<2; ++which) {
++    auto &rail = h->rails[which];
+     // 2) Drain send CQ to keep SQ clean
+-    int sn = ibv_poll_cq(h->send_cq, 16, swc);
++    int sn = ibv_poll_cq(rail.send_cq, 16, swc);
++    if (sn < 0) std::abort();
+     if (sn > 0) {
+       did_work = true;
+       for (int i = 0; i < sn; ++i) {
+@@ -138,7 +148,8 @@
+     }
+ 
+     // 3) Poll Recv CQ for peer RDMA writes
+-    int rn = ibv_poll_cq(h->recv_cq, 16, rwc);
++    int rn = ibv_poll_cq(rail.recv_cq, 16, rwc);
++    if (rn < 0) std::abort();
+     if (rn > 0) {
+       did_work = true;
+       for (int i = 0; i < rn; ++i) {
+@@ -151,13 +162,17 @@
+         int src = static_cast<int>(imm >> 28);
+         uint32_t seq_lo = imm & 0x0FFFFFFFu;
+         int rslot = static_cast<int>(seq_lo & (SLOTS - 1));
+-        if (src >= 0 && src < WORLD && src != my_rank) {
++        if (src<0 || src>=WORLD || src==my_rank || h->rail_for(src)!=which ||
++            !(rwc[i].wc_flags & IBV_WC_WITH_IMM) || rwc[i].wr_id!=uint64_t(src) ||
++            seq_lo != ((++expected_seq[src]) & 0x0FFFFFFFu)) std::abort();
++        {
+           if (post_empty_recv(h, src) || (arrived_mask[rslot] & (1u << src))) std::abort();
+           arrived_mask[rslot] |= (1u << src);
+         }
+       }
+     }
+ 
++    } // rails
+     // 4) Publish ready_seq when both local send and all 7 peer arrivals complete
+     while (sent_seq > ready_seq) {
+       uint64_t next_ready = ready_seq + 1;
+@@ -191,6 +206,7 @@
+ }  // namespace
+ 
+ extern "C" {
++int roce_ar_rails() { return 2; }
+ int roce_ar_world() { return WORLD; }
+ size_t roce_ar_send_stride() { return SEND_MAX_BYTES; }
+ size_t roce_ar_recv_stride() { return WORLD * RECV_MAX_BYTES; }
+@@ -205,6 +221,21 @@
+   h->my_rank = my_rank;
+   h->gid_index = gid_index;
+ 
++  void* raw = nullptr;
++  if (posix_memalign(&raw, 4096, sizeof(ShmRegion)) != 0 || !raw) {
++    std::perror("[roce_1shot] posix_memalign ShmRegion");
++    delete h;
++    return nullptr;
++  }
++  std::memset(raw, 0, sizeof(ShmRegion));
++  if (mlock(raw, sizeof(ShmRegion)) != 0) {
++    std::fprintf(stderr, "[roce_1shot] mlock warning: %s (continuing; ibv_reg_mr pins)\n",
++                 std::strerror(errno));
++  }
++  h->region = static_cast<ShmRegion*>(raw);
++  for (int which=0; which<2; ++which) {
++  auto &rail = h->rails[which];
++  const char* device_name = which ? "roceP2p1s0f0" : dev_name;
+   int num_devs = 0;
+   ibv_device** dev_list = ibv_get_device_list(&num_devs);
+   if (!dev_list || num_devs == 0) {
+@@ -214,79 +245,70 @@
+   }
+   ibv_device* target = nullptr;
+   for (int i = 0; i < num_devs; ++i) {
+-    if (std::strcmp(ibv_get_device_name(dev_list[i]), dev_name) == 0) {
++    if (std::strcmp(ibv_get_device_name(dev_list[i]), device_name) == 0) {
+       target = dev_list[i];
+       break;
+     }
+   }
+   if (!target) {
+-    std::fprintf(stderr, "[roce_1shot] device %s not found\n", dev_name);
++    std::fprintf(stderr, "[roce_1shot] device %s not found\n", device_name);
+     ibv_free_device_list(dev_list);
+     delete h;
+     return nullptr;
+   }
+-  h->ctx = ibv_open_device(target);
++  rail.ctx = ibv_open_device(target);
+   ibv_free_device_list(dev_list);
+-  if (!h->ctx) {
++  if (!rail.ctx) {
+     std::perror("[roce_1shot] ibv_open_device");
+     delete h;
+     return nullptr;
+   }
+ 
+   ibv_port_attr pattr{};
+-  if (ibv_query_port(h->ctx, h->port_num, &pattr) != 0) {
++  if (ibv_query_port(rail.ctx, h->port_num, &pattr) != 0) {
+     std::perror("[roce_1shot] ibv_query_port");
+     delete h;
+     return nullptr;
+   }
+-  h->path_mtu = (pattr.active_mtu < IBV_MTU_4096) ? pattr.active_mtu : IBV_MTU_4096;
+-  if (ibv_query_gid(h->ctx, h->port_num, gid_index, &h->local_gid) != 0) {
++  if (pattr.state != IBV_PORT_ACTIVE) std::abort();
++  if (pattr.active_mtu < h->path_mtu) h->path_mtu = pattr.active_mtu;
++  if (ibv_query_gid(rail.ctx, h->port_num, gid_index, &rail.local_gid) != 0) {
+     std::perror("[roce_1shot] ibv_query_gid");
+     delete h;
+     return nullptr;
+   }
+ 
+-  h->pd = ibv_alloc_pd(h->ctx);
+-  h->send_cq = ibv_create_cq(h->ctx, 256, nullptr, nullptr, 0);
+-  h->recv_cq = ibv_create_cq(h->ctx, 256, nullptr, nullptr, 0);
+-  if (!h->pd || !h->send_cq || !h->recv_cq) {
++  rail.pd = ibv_alloc_pd(rail.ctx);
++  rail.send_cq = ibv_create_cq(rail.ctx, 256, nullptr, nullptr, 0);
++  rail.recv_cq = ibv_create_cq(rail.ctx, 256, nullptr, nullptr, 0);
++  if (!rail.pd || !rail.send_cq || !rail.recv_cq) {
+     std::perror("[roce_1shot] alloc_pd/create_cq");
+     delete h;
+     return nullptr;
+   }
+ 
+-  void* raw = nullptr;
+-  if (posix_memalign(&raw, 4096, sizeof(ShmRegion)) != 0 || !raw) {
+-    std::perror("[roce_1shot] posix_memalign ShmRegion");
+-    delete h;
+-    return nullptr;
+-  }
+-  std::memset(raw, 0, sizeof(ShmRegion));
+-  if (mlock(raw, sizeof(ShmRegion)) != 0) {
+-    std::fprintf(stderr, "[roce_1shot] mlock warning: %s (continuing; ibv_reg_mr pins)\n",
+-                 std::strerror(errno));
+-  }
+-  h->region = static_cast<ShmRegion*>(raw);
+-  h->mr = ibv_reg_mr(h->pd, h->region, sizeof(ShmRegion),
++  rail.mr = ibv_reg_mr(rail.pd, h->region, sizeof(ShmRegion),
+                      IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE);
+-  if (!h->mr) {
++  if (!rail.mr) {
+     std::perror("[roce_1shot] ibv_reg_mr");
+     delete h;
+     return nullptr;
+   }
+ 
++  }
+   for (int p = 0; p < WORLD; ++p) {
+     if (p == my_rank) continue;
++    auto &rail = h->rails[h->rail_for(p)];
+     ibv_qp_init_attr qia{};
+-    qia.send_cq = h->send_cq;
+-    qia.recv_cq = h->recv_cq;
++    qia.send_cq = rail.send_cq;
++    qia.recv_cq = rail.recv_cq;
+     qia.qp_type = IBV_QPT_RC;
+     qia.cap.max_send_wr = 128;
+     qia.cap.max_recv_wr = 128;
+     qia.cap.max_send_sge = 1;
+     qia.cap.max_recv_sge = 1;
+     qia.cap.max_inline_data = 256;
+-    h->qps[p] = ibv_create_qp(h->pd, &qia);
++    h->qps[p] = ibv_create_qp(rail.pd, &qia);
+     if (!h->qps[p]) {
+       std::perror("[roce_1shot] ibv_create_qp");
+       delete h;
+@@ -309,15 +331,18 @@
+   return h;
+ }
+ 
+-void roce_ar_get_local_info(void* handle, uint64_t* base_addr, uint32_t* rkey,
+-                            uint32_t qpns[WORLD], uint8_t gid[16]) {
++void roce_dual_get_local_info(void* handle, uint64_t* base_addr, uint32_t* rkey,
++                            uint32_t qpns[WORLD], uint8_t gid[WORLD*16]) {
+   auto* h = static_cast<RoceArHandle*>(handle);
+   *base_addr = reinterpret_cast<uint64_t>(h->region);
+-  *rkey = h->mr->rkey;
++
+   for (int p = 0; p < WORLD; ++p) {
++    const auto &rail=h->rails[h->rail_for(p)];
++    rkey[p] = rail.mr->rkey;
++    std::memcpy(gid+16*p, rail.local_gid.raw, 16);
+     qpns[p] = h->qps[p] ? h->qps[p]->qp_num : 0u;
+   }
+-  std::memcpy(gid, h->local_gid.raw, 16);
++
+ }
+ 
+ void roce_ar_get_region_ptrs(void* handle, void** base_ptr, size_t* total_bytes,
+@@ -402,15 +427,17 @@
+   for (int p = 0; p < WORLD; ++p) {
+     if (h->qps[p]) ibv_destroy_qp(h->qps[p]);
+   }
+-  if (h->send_cq) ibv_destroy_cq(h->send_cq);
+-  if (h->recv_cq) ibv_destroy_cq(h->recv_cq);
+-  if (h->mr) ibv_dereg_mr(h->mr);
++  for (auto &rail : h->rails) {
++  if (rail.send_cq) ibv_destroy_cq(rail.send_cq);
++  if (rail.recv_cq) ibv_destroy_cq(rail.recv_cq);
++  if (rail.mr) ibv_dereg_mr(rail.mr);
++  if (rail.pd) ibv_dealloc_pd(rail.pd);
++  if (rail.ctx) ibv_close_device(rail.ctx);
++  }
+   if (h->region) {
+     munlock(h->region, sizeof(ShmRegion));
+     std::free(h->region);
+   }
+-  if (h->pd) ibv_dealloc_pd(h->pd);
+-  if (h->ctx) ibv_close_device(h->ctx);
+   delete h;
+ }
+ 
+--- a/vllm/distributed/device_communicators/roce_1shot_all_reduce.py
++++ b/vllm/distributed/device_communicators/roce_1shot_all_reduce.py
+@@ -82,36 +82,42 @@
+     const void* __restrict__ inp,
+     void* __restrict__ out,
+     const int n_vec16,
+-    const int my_rank
++    const int my_rank,
++    const int phase
+ ) {
+-    const int tid = threadIdx.x;
++    const int tid = threadIdx.x+blockDim.x*blockIdx.x;
+     __shared__ unsigned long long s_seq;
+-    if (tid == 0) {
+-        unsigned long long seq = (*dev_seq_ptr) + 1ULL;
+-        *dev_seq_ptr = seq;
+-        s_seq = seq;
++    if (threadIdx.x == 0) {
++        const unsigned long long current = *dev_seq_ptr;
++        s_seq = current + (phase == 3 ? 0ULL : 1ULL);
++        if (phase==0 || phase==2) *dev_seq_ptr = s_seq;
+     }
+     __syncthreads();
+-
+     const unsigned long long seq = s_seq;
+     const int slot = (int)(seq & 7ULL);
+ 
+     uint4* sbuf = (uint4*)(d_send_base + (unsigned long long)slot * SEND_MAX_BYTES);
+     const uint4* x4 = (const uint4*)inp;
+-    for (int i = tid; i < n_vec16; i += 512) {
++    if (phase<2) {
++    for (int i = tid; i < n_vec16; i += blockDim.x*gridDim.x) {
+         uint4 v = x4[i];
+         asm volatile("st.global.wt.v4.u32 [%0], {%1, %2, %3, %4};"
+                      :: "l"(sbuf + i), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w) : "memory");
+     }
+ 
++    if (phase==1) { __threadfence_system(); return; }
++    }
++    if (phase!=3) {
+     roce_trigger_and_wait(
+         tid, d_gpu_go_seq, d_cpu_ready_seq, d_slot_nbytes_base,
+         seq, slot, (unsigned int)(n_vec16 * 16)
+     );
++    if (phase==2) return;
++    }
+ 
+     // Same order on every rank. Accumulate in float, round once to BF16.
+     uint4* o4 = (uint4*)out;
+-    for (int i = tid; i < n_vec16; i += 512) {
++    for (int i = tid; i < n_vec16; i += blockDim.x*gridDim.x) {
+         float sums[8] = {};
+         #pragma unroll
+         for (int r = 0; r < 8; ++r) {
+@@ -149,43 +155,49 @@
+     const void* __restrict__ inp,
+     void* __restrict__ out,
+     const int n_vec16,
+-    const int my_rank
++    const int my_rank,
++    const int phase
+ ) {
+-    const int tid = threadIdx.x;
++    const int tid = threadIdx.x+blockDim.x*blockIdx.x;
+     __shared__ unsigned long long s_seq;
+-    if (tid == 0) {
+-        unsigned long long seq = (*dev_seq_ptr) + 1ULL;
+-        *dev_seq_ptr = seq;
+-        s_seq = seq;
++    if (threadIdx.x == 0) {
++        const unsigned long long current = *dev_seq_ptr;
++        s_seq = current + (phase == 3 ? 0ULL : 1ULL);
++        if (phase==0 || phase==2) *dev_seq_ptr = s_seq;
+     }
+     __syncthreads();
+-
+     const unsigned long long seq = s_seq;
+     const int slot = (int)(seq & 7ULL);
+ 
+     uint4* sbuf = (uint4*)(d_send_base + (unsigned long long)slot * SEND_MAX_BYTES);
+     const uint4* x4 = (const uint4*)inp;
+-    for (int i = tid; i < n_vec16; i += 512) {
++    if (phase<2) {
++    for (int i = tid; i < n_vec16; i += blockDim.x*gridDim.x) {
+         uint4 v = x4[i];
+         asm volatile("st.global.wt.v4.u32 [%0], {%1, %2, %3, %4};"
+                      :: "l"(sbuf + i), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w) : "memory");
+     }
+ 
++    if (phase==1) { __threadfence_system(); return; }
++    }
++    if (phase!=3) {
+     roce_trigger_and_wait(
+         tid, d_gpu_go_seq, d_cpu_ready_seq, d_slot_nbytes_base,
+         seq, slot, (unsigned int)(n_vec16 * 16)
+     );
++    if (phase==2) return;
++    }
+ 
+     uint4* o4 = (uint4*)out;
+     for (int r = 0; r < 8; ++r) {
+         uint4* dst = o4 + (unsigned long long)r * (unsigned long long)n_vec16;
+         if (r == my_rank) {
+-            for (int i = tid; i < n_vec16; i += 512) {
++            for (int i = tid; i < n_vec16; i += blockDim.x*gridDim.x) {
+                 dst[i] = x4[i];
+             }
+         } else {
+             const uint4* src = (const uint4*)(d_recv_base + ((unsigned long long)slot * 8ULL + (unsigned long long)r) * RECV_MAX_BYTES);
+-            for (int i = tid; i < n_vec16; i += 512) {
++            for (int i = tid; i < n_vec16; i += blockDim.x*gridDim.x) {
+                 uint4 v;
+                 asm volatile("ld.global.cv.v4.u32 {%0, %1, %2, %3}, [%4];"
+                              : "=r"(v.x), "=r"(v.y), "=r"(v.z), "=r"(v.w) : "l"(src + i) : "memory");
+@@ -205,43 +217,49 @@
+     const void* __restrict__ inp,
+     void* __restrict__ out,
+     const int chunk_vec16,
+-    const int my_rank
++    const int my_rank,
++    const int phase
+ ) {
+-    const int tid = threadIdx.x;
++    const int tid = threadIdx.x+blockDim.x*blockIdx.x;
+     __shared__ unsigned long long s_seq;
+-    if (tid == 0) {
+-        unsigned long long seq = (*dev_seq_ptr) + 1ULL;
+-        *dev_seq_ptr = seq;
+-        s_seq = seq;
++    if (threadIdx.x == 0) {
++        const unsigned long long current = *dev_seq_ptr;
++        s_seq = current + (phase == 3 ? 0ULL : 1ULL);
++        if (phase==0 || phase==2) *dev_seq_ptr = s_seq;
+     }
+     __syncthreads();
+-
+     const unsigned long long seq = s_seq;
+     const int slot = (int)(seq & 7ULL);
+ 
+     // Stage only the 7 peer chunks into send_buf[slot][p * chunk_bytes]
+     uint4* sbuf = (uint4*)(d_send_base + (unsigned long long)slot * SEND_MAX_BYTES);
+     const uint4* x4 = (const uint4*)inp;
++    if (phase<2) {
+     for (int p = 0; p < 8; ++p) {
+         if (p == my_rank) continue;
+         const uint4* src = x4 + (unsigned long long)p * (unsigned long long)chunk_vec16;
+         uint4* dst = sbuf + (unsigned long long)p * (unsigned long long)chunk_vec16;
+-        for (int i = tid; i < chunk_vec16; i += 512) {
++        for (int i = tid; i < chunk_vec16; i += blockDim.x*gridDim.x) {
+             uint4 v = src[i];
+             asm volatile("st.global.wt.v4.u32 [%0], {%1, %2, %3, %4};"
+                          :: "l"(dst + i), "r"(v.x), "r"(v.y), "r"(v.z), "r"(v.w) : "memory");
+         }
+     }
+ 
++    if (phase==1) { __threadfence_system(); return; }
++    }
++    if (phase!=3) {
+     roce_trigger_and_wait(
+         tid, d_gpu_go_seq, d_cpu_ready_seq, d_slot_nbytes_base,
+         seq, slot, SCATTER_FLAG | (unsigned int)(chunk_vec16 * 16)
+     );
++    if (phase==2) return;
++    }
+ 
+     const uint4* self_c = x4 + (unsigned long long)my_rank * (unsigned long long)chunk_vec16;
+     // Same order on every rank. Accumulate in float, round once to BF16.
+     uint4* o4 = (uint4*)out;
+-    for (int i = tid; i < chunk_vec16; i += 512) {
++    for (int i = tid; i < chunk_vec16; i += blockDim.x*gridDim.x) {
+         float sums[8] = {};
+         #pragma unroll
+         for (int r = 0; r < 8; ++r) {
+@@ -361,6 +379,8 @@
+ 
+         self.lib = ctypes.CDLL(lib_path)
+         self._bind_verbs_abi()
++        if self.lib.roce_ar_rails()!=2 or dev_name!="rocep1s0f0" or gid_idx!=3:
++            raise RuntimeError("dual-rail ABI or topology mismatch")
+         if (self.lib.roce_ar_world(), self.lib.roce_ar_send_stride(), self.lib.roce_ar_recv_stride()) != (WORLD, SEND_MAX_BYTES, WORLD*RECV_MAX_BYTES):
+             raise RuntimeError("incompatible RDMA library")
+         self.handle = self.lib.roce_ar_create(self.rank, dev_name.encode(), gid_idx)
+@@ -368,15 +388,15 @@
+             raise RuntimeError(f"roce_ar_create failed on rank {self.rank} dev={dev_name} gid={gid_idx}")
+ 
+         loc_addr = ctypes.c_uint64()
+-        loc_rkey = ctypes.c_uint32()
++        loc_rkey = (ctypes.c_uint32 * WORLD)()
+         loc_qpns = (ctypes.c_uint32 * WORLD)()
+-        loc_gid = (ctypes.c_uint8 * 16)()
+-        self.lib.roce_ar_get_local_info(
+-            self.handle, ctypes.byref(loc_addr), ctypes.byref(loc_rkey), loc_qpns, loc_gid
++        loc_gid = (ctypes.c_uint8 * (16*WORLD))()
++        self.lib.roce_dual_get_local_info(
++            self.handle, ctypes.byref(loc_addr), loc_rkey, loc_qpns, loc_gid
+         )
+         local_meta = {
+             "addr": int(loc_addr.value),
+-            "rkey": int(loc_rkey.value),
++            "rkey": list(loc_rkey),
+             "qpns": [int(loc_qpns[i]) for i in range(WORLD)],
+             "gid": bytes(loc_gid),
+         }
+@@ -384,12 +404,15 @@
+         dist.all_gather_object(all_meta, local_meta, group=cpu_group)
+ 
+         rem_addrs = (ctypes.c_uint64 * WORLD)(*[m["addr"] for m in all_meta])
+-        rem_rkeys = (ctypes.c_uint32 * WORLD)(*[m["rkey"] for m in all_meta])
++        rem_rkeys = (ctypes.c_uint32 * WORLD)(*[m["rkey"][self.rank] for m in all_meta])
+         rem_qpns = (ctypes.c_uint32 * WORLD)(*[all_meta[p]["qpns"][self.rank] for p in range(WORLD)])
+         rem_gids = ((ctypes.c_uint8 * 16) * WORLD)()
+         for p in range(WORLD):
+             for b in range(16):
+-                rem_gids[p][b] = all_meta[p]["gid"][b]
++                rem_gids[p][b] = all_meta[p]["gid"][16*self.rank+b]
++        for p in range(WORLD):
++            if p!=self.rank and not (rem_qpns[p] and any(rem_gids[p])):
++                raise RuntimeError("uninitialized remote rail")
+         rc = self.lib.roce_ar_connect_and_start(self.handle, rem_addrs, rem_rkeys, rem_qpns, rem_gids)
+         if rc != 0:
+             raise RuntimeError(f"roce_ar_connect_and_start failed: rc={rc}")
+@@ -496,7 +519,7 @@
+     def _bind_verbs_abi(self) -> None:
+         self.lib.roce_ar_create.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+         self.lib.roce_ar_create.restype = ctypes.c_void_p
+-        self.lib.roce_ar_get_local_info.argtypes = [
++        self.lib.roce_dual_get_local_info.argtypes = [
+             ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint32),
+             ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint8),
+         ]
+@@ -520,7 +543,7 @@
+             and inp.is_contiguous()
+             and inp.numel() > 0
+             and (inp.numel() & 7) == 0
+-            and (inp.numel() * 2) <= RECV_MAX_BYTES
++            and (inp.numel() * 2) <= 384 * 1024
+             and (inp.data_ptr() & 15) == 0
+         )
+ 
+@@ -529,7 +552,7 @@
+             not self.disabled
+             and inp.is_cuda
+             and inp.is_contiguous()
+-            and 0 < inp.nbytes <= RECV_MAX_BYTES
++            and 0 < inp.nbytes <= 432 * 1024
+             and (inp.nbytes & 15) == 0
+             and (inp.data_ptr() & 15) == 0
+         )
+@@ -546,7 +569,7 @@
+         ):
+             return False
+         chunk_bytes = inp_dim0.nbytes // WORLD
+-        return 0 < chunk_bytes <= RECV_MAX_BYTES and (chunk_bytes & 15) == 0
++        return 0 < chunk_bytes <= 384 * 1024 and (chunk_bytes & 15) == 0
+ 
+     def all_reduce(self, inp: torch.Tensor) -> torch.Tensor:
+         out = torch.empty_like(inp)
+@@ -562,8 +585,14 @@
+         a7 = ctypes.c_uint64(out.data_ptr())
+         a8 = ctypes.c_int32(n_vec16)
+         a9 = ctypes.c_int32(self.rank)
+-        params = (ctypes.c_void_p * 10)(*[ctypes.addressof(x) for x in (a0,a1,a2,a3,a4,a5,a6,a7,a8,a9)])
+-        err = self.cuda_drv.cuLaunchKernel(self.cu_fn_ar, 1, 1, 1, 512, 1, 1, 0, ctypes.c_void_p(stream_ptr), params, None)
++        phase=ctypes.c_int(0)
++        params = (ctypes.c_void_p * 11)(*[ctypes.addressof(x) for x in (a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,phase)])
++        blocks = min(32, (a8.value+255)//256)
++        schedule = ((0,1,512),) if a8.value*16 < 32768 else ((1,blocks,256),(2,1,32),(3,blocks,256))
++        for step,grid,threads in schedule:
++            phase.value=step
++            err = self.cuda_drv.cuLaunchKernel(self.cu_fn_ar,grid,1,1,threads,1,1,0,ctypes.c_void_p(stream_ptr),params,None)
++            if err!=0:break
+         if err != 0:
+             raise RuntimeError(f"cuLaunchKernel(roce_1shot_ar_bf16) failed: {err}")
+         return out
+@@ -583,8 +612,14 @@
+         a7 = ctypes.c_uint64(out.data_ptr())
+         a8 = ctypes.c_int32(n_vec16)
+         a9 = ctypes.c_int32(self.rank)
+-        params = (ctypes.c_void_p * 10)(*[ctypes.addressof(x) for x in (a0,a1,a2,a3,a4,a5,a6,a7,a8,a9)])
+-        err = self.cuda_drv.cuLaunchKernel(self.cu_fn_ag, 1, 1, 1, 512, 1, 1, 0, ctypes.c_void_p(stream_ptr), params, None)
++        phase=ctypes.c_int(0)
++        params = (ctypes.c_void_p * 11)(*[ctypes.addressof(x) for x in (a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,phase)])
++        blocks = min(32, (a8.value+255)//256)
++        schedule = ((0,1,512),) if a8.value*16 < 32768 else ((1,blocks,256),(2,1,32),(3,blocks,256))
++        for step,grid,threads in schedule:
++            phase.value=step
++            err = self.cuda_drv.cuLaunchKernel(self.cu_fn_ag,grid,1,1,threads,1,1,0,ctypes.c_void_p(stream_ptr),params,None)
++            if err!=0:break
+         if err != 0:
+             raise RuntimeError(f"cuLaunchKernel(roce_1shot_ag_bytes) failed: {err}")
+         s = inp_c.shape
+@@ -605,8 +640,14 @@
+         a7 = ctypes.c_uint64(out.data_ptr())
+         a8 = ctypes.c_int32(chunk_vec16)
+         a9 = ctypes.c_int32(self.rank)
+-        params = (ctypes.c_void_p * 10)(*[ctypes.addressof(x) for x in (a0,a1,a2,a3,a4,a5,a6,a7,a8,a9)])
+-        err = self.cuda_drv.cuLaunchKernel(self.cu_fn_rs, 1, 1, 1, 512, 1, 1, 0, ctypes.c_void_p(stream_ptr), params, None)
++        phase=ctypes.c_int(0)
++        params = (ctypes.c_void_p * 11)(*[ctypes.addressof(x) for x in (a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,phase)])
++        blocks = min(32, (a8.value+255)//256)
++        schedule = ((0,1,512),) if a8.value*16 < 32768 else ((1,blocks,256),(2,1,32),(3,blocks,256))
++        for step,grid,threads in schedule:
++            phase.value=step
++            err = self.cuda_drv.cuLaunchKernel(self.cu_fn_rs,grid,1,1,threads,1,1,0,ctypes.c_void_p(stream_ptr),params,None)
++            if err!=0:break
+         if err != 0:
+             raise RuntimeError(f"cuLaunchKernel(roce_1shot_rs_bf16) failed: {err}")
+ 
+--- a/vllm/model_executor/models/config.py
++++ b/vllm/model_executor/models/config.py
+@@ -238,13 +238,12 @@
+             and current_platform.is_device_capability_family(120)
+         )
+         if is_sm12x:
+-            if requested_cache_dtype not in ("auto", "fp8", "fp8_ds_mla", "nvfp4_ds_mla"):
++            if requested_cache_dtype not in ("auto", "fp8", "fp8_ds_mla"):
+                 raise ValueError(
+                     "GLM LoopLM on SM12x supports --kv-cache-dtype "
+-                    f"fp8_ds_mla or nvfp4_ds_mla, got {requested_cache_dtype!r}"
++                    f"fp8_ds_mla only, got {requested_cache_dtype!r}"
+                 )
+-            if requested_cache_dtype != "nvfp4_ds_mla":
+-                requested_cache_dtype = cache_config.cache_dtype = "fp8_ds_mla"
++            requested_cache_dtype = cache_config.cache_dtype = "fp8_ds_mla"
+         GlmMoeDsaForCausalLM.verify_and_update_config(vllm_config)
+ 
+         hf_config = vllm_config.model_config.hf_text_config
