@@ -2,6 +2,8 @@
 
 Run **GLM-5.4** on eight GB10 systems with **TP8 / DCP8 / PP1**, FP8 DS MLA and one copy of the [Tech2wild INT4/INT8 checkpoint](https://huggingface.co/Tech2wild/GLM-5.4-Int4-Int8Mix). Each node runs one vLLM rank, holds a shard of the FP8 KV cache and stores reusable prompt blocks on local NVMe.
 
+This independent community project has no affiliation with or endorsement from Z.ai, NVIDIA, the vLLM project or the other [upstream maintainers](docs/sources.md). Product names and trademarks belong to their respective owners. See [NOTICE](NOTICE) for attribution and [upstream terms](docs/sources.md#upstream-terms) for the separate software and model licenses.
+
 [Quick start](#quick-start) · [Hardware](#hardware-and-model) · [KV capacity](#kv-pool-and-concurrency) · [Decode](#decode-scaling) · [Prefill](#prefill-and-time-to-first-token) · [Long sessions](#concurrent-long-sessions) · [Cache reuse](#prefix-reuse-and-nvme) · [Release notes](RELEASE_NOTES.md)
 
 ## Performance at a glance

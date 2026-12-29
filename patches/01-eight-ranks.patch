@@ -1,3 +1,11 @@
+SPDX-License-Identifier: Apache-2.0
+Modified by GLM-5.4-8x-DGX-Spark contributors (2026).
+Based on TonyD's four-rank vLLM overlays and RoCE verbs implementation
+at 04bb5b33f3b938543df8bd6b8ddaa27d54b23eb3.
+This patch expands the communicator checks, peer masks, buffer layouts
+and reduce-scatter partitions to eight ranks.
+See NOTICE and docs/sources.md for upstream credits and revisions.
+
 --- a/vllm/distributed/device_communicators/cuda_communicator.py
 +++ b/vllm/distributed/device_communicators/cuda_communicator.py
 @@ -221,7 +221,7 @@

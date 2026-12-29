@@ -1,3 +1,11 @@
+SPDX-License-Identifier: Apache-2.0
+Modified by GLM-5.4-8x-DGX-Spark contributors (2026).
+Based on TonyD's Python communicator and RoCE verbs implementation
+at 04bb5b33f3b938543df8bd6b8ddaa27d54b23eb3, after patches 01 and 02.
+This patch passes both local HCA names and the GID index from Python
+to the C++ transport and validates them before device setup.
+See NOTICE and docs/sources.md for upstream credits and revisions.
+
 --- a/roce_1shot/roce_1shot_verbs.cpp
 +++ b/roce_1shot/roce_1shot_verbs.cpp
 @@ -33,7 +33,7 @@
