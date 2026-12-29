@@ -37,5 +37,16 @@
   "api_port": 9527,
   "master_port": 28480,
   "bind_address": "127.0.0.1",
-  "data_dir": "/srv/glm54-eight"
+  "data_dir": "/srv/glm54-eight",
+  "fabric": {
+    "netdevs": [
+      "enp1s0f0np0",
+      "enP2p1s0f0np0"
+    ],
+    "hcas": [
+      "rocep1s0f0",
+      "roceP2p1s0f0"
+    ],
+    "gid_index": 3
+  }
 }

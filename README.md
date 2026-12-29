@@ -9,21 +9,19 @@ Serve **GLM-5.4** on eight NVIDIA GB10 systems with a single copy of the Tech2wi
 
 The reference deployment reported **5,031,179 usable KV tokens** across the cluster. Active sequences share this pool. Persistent NVMe storage can restore matching prompt blocks after GPU eviction or a restart. It does not enlarge the active pool.
 
-**Release status** — The packaged ARM64 image builds and passes offline integrity and ABI checks. The inference code matches two running eight-node installations. The standalone installer and supervisor still need a clean eight-machine deployment trial. [Validation and benchmarks](docs/benchmarks.md) distinguish those checks from earlier hardware measurements.
+**Development status** — The standalone package has passed CPU checks and a simulated eight-rank lifecycle. The configurable transport has not been tested in a live multi-node run. [Release notes and limitations](RELEASE_NOTES.md) · [Installation](docs/install.md) · [Historical results](docs/benchmarks.md) · [Apache-2.0](LICENSE)
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    API["OpenAI API · glm-5.4"] --> H["Rank 0 · vLLM API and scheduler"]
-    H --> MP["Native multiprocessing · TP8 · DCP8 · PP1"]
-    MP --> GPU["Ranks 0–7 · one GB10 per node"]
-    NFS["One read-only weight export · 282 shards"] --> GPU
-    GPU <--> RDMA["Dual-rail RoCEv2 · 4 peers + 3 peers per rank"]
-    GPU <--> KV["FP8 DS MLA · distributed GPU KV pool"]
-    KV <--> SSD["Local NVMe on each node · matching prefix blocks"]
-    W["Head supervisor · memory and process checks"] -.-> GPU
-```
+![Eight GB10 ranks, one model export, per-rank NVMe and peer assignments across two RoCEv2 rails](docs/assets/topology.svg)
+
+Rank 0 hosts the API and supervisor. The inventory determines the weight server and each node’s pair of interfaces. The diagram shows logical paths. A shared switch can carry both rails.
+
+## Reference measurements
+
+![Cold and NVMe replay times for matching 8K, 32K and 128K inputs after an engine restart](docs/assets/restart.svg)
+
+The earlier eight-node installation restored 130,560 of 131,072 prompt tokens after restart. The [measurement notes](docs/benchmarks.md) cover the prefill threshold, the mixed-load trade-off and the limits of the data.
 
 ## What the port changes
 
@@ -35,16 +33,19 @@ flowchart TB
 
 ## Quick start
 
-Read the [installation checklist](docs/install.md) before running the cluster commands. The recipe targets a dedicated eight-node fabric with the listed GB10 interface names, GID and NFS prerequisites. Run from the head node as the deployment user.
+Read the [installation checklist](docs/install.md) before running the cluster commands. Set the two interface names, HCA names and GID index in the inventory. Check the NFS prerequisites on the designated storage host. Run from the head node as the deployment user.
 
 ```bash
 git clone git@github.com:ladiossoop5star/GLM-5.4-8x-DGX-Spark.git
 cd GLM-5.4-8x-DGX-Spark
 cp config/cluster.example.json config/cluster.json
 # Replace all example hostnames and fabric addresses in config/cluster.json.
-python3 -B -m unittest discover -s tests
+bash tests/offline.sh
 ./glm54 plan
+./glm54 doctor
 ```
+
+The doctor command makes read-only probes over SSH and reports all eight ranks. A warning about a busy GPU or low available memory means the host may need a maintenance window. No resources are released automatically.
 
 Once all eight machines are prepared, build the pinned image, transfer it and fetch the weights on the selected storage rank.
 
@@ -72,13 +73,19 @@ curl --fail-with-body http://127.0.0.1:9527/v1/chat/completions \
 | Path | Purpose |
 | --- | --- |
 | [config](config/) | Sanitized inventory example, engine arguments, network settings and source locks |
-| [patches](patches/) | Three ordered diffs and two runtime modules for the eight-rank port |
+| [patches](patches/) | Four ordered diffs and two runtime modules for the eight-rank port |
 | [scheduler](scheduler/) | Adaptive mixed prefill and decode policy |
 | [scripts/assemble.py](scripts/assemble.py) | Verify inputs, apply local and upstream patches, check final file digests |
 | [scripts/cluster.py](scripts/cluster.py) · [worker.py](scripts/worker.py) | Deployment, NFS mounts, health checks and all-rank watchdog |
 | [bench](bench/) · [tests](tests/) | Streaming metrics, API regression probes and offline tests |
 | [docs/sources.md](docs/sources.md) | Origins, pinned revisions, modification boundaries and terms |
 
-## Credits
+## Validation
+
+[CPU checks](.github/workflows/ci.yml) run offline tests under Python 3.10, 3.12 and 3.14. A separate job fetches one digest-locked source file and compiles the verbs library without a GPU. See [how to run the checks locally](docs/benchmarks.md#run-the-checks).
+
+## License and credits
+
+Project contributions are available under the [Apache License 2.0](LICENSE). Model weights and base image layers are separate downloads.
 
 Built on [vLLM](https://github.com/vllm-project/vllm), [TonyD v3](https://github.com/tonyd2wild/GLM-5.4-Int4-Int8Mix-4x-DGX-Spark/commit/04bb5b33f3b938543df8bd6b8ddaa27d54b23eb3) and [Tech2wild weights](https://huggingface.co/Tech2wild/GLM-5.4-Int4-Int8Mix), with four [willyb23 serving patches](https://huggingface.co/willyb23/GLM-5.4-MXFP4-FP8-Dense/tree/40993f58825ca28a4af7cdde5cd03ff66da981c9/serve/patches). See [NOTICE](NOTICE) for attribution. Check model and container terms separately.

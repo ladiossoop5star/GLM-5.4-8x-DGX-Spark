@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="520" viewBox="0 0 1120 520" role="img" aria-labelledby="title desc">
+<title id="title">Time to first token after an engine restart</title><desc id="desc">Cold input and persistent NVMe replay, in seconds, on the reference 512-token split.</desc>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<rect x="0" y="0" width="1120" height="520" rx="18" fill="#f3f7fb"/>
+<text x="36" y="48" font-size="29" fill="#112a41" font-weight="700" text-anchor="start">Time to first token after a restart</text>
+<text x="36" y="83" font-size="17" fill="#476075" font-weight="400" text-anchor="start">Historical measurements  /  eight GB10s  /  split at 512 tokens  /  zero GPU hits</text>
+<rect x="24" y="110" width="1072" height="334" rx="12" fill="#ffffff"/>
+<text x="48" y="153" font-size="17" fill="#112a41" font-weight="700" text-anchor="start">Input tokens</text>
+<text x="247" y="153" font-size="17" fill="#476075" font-weight="400" text-anchor="start">Seconds   ·   log scale</text>
+<circle cx="755" cy="147" r="6" fill="#007869"/>
+<text x="770" y="153" font-size="17" fill="#007869" font-weight="700" text-anchor="start">NVMe replay</text>
+<circle cx="941" cy="147" r="6" fill="#2858bd"/>
+<text x="956" y="153" font-size="17" fill="#2858bd" font-weight="700" text-anchor="start">Cold</text>
+<path d="M248.0 178 L248.0 384" stroke="#dce5ed" stroke-width="1" fill="none"/>
+<text x="248.0" y="416" font-size="16" fill="#476075" font-weight="400" text-anchor="middle">1</text>
+<path d="M330.94 178 L330.94 384" stroke="#dce5ed" stroke-width="1" fill="none"/>
+<text x="330.94" y="416" font-size="16" fill="#476075" font-weight="400" text-anchor="middle">2</text>
+<path d="M440.59 178 L440.59 384" stroke="#dce5ed" stroke-width="1" fill="none"/>
+<text x="440.59" y="416" font-size="16" fill="#476075" font-weight="400" text-anchor="middle">5</text>
+<path d="M523.53 178 L523.53 384" stroke="#dce5ed" stroke-width="1" fill="none"/>
+<text x="523.53" y="416" font-size="16" fill="#476075" font-weight="400" text-anchor="middle">10</text>
+<path d="M606.47 178 L606.47 384" stroke="#dce5ed" stroke-width="1" fill="none"/>
+<text x="606.47" y="416" font-size="16" fill="#476075" font-weight="400" text-anchor="middle">20</text>
+<path d="M716.12 178 L716.12 384" stroke="#dce5ed" stroke-width="1" fill="none"/>
+<text x="716.12" y="416" font-size="16" fill="#476075" font-weight="400" text-anchor="middle">50</text>
+<path d="M799.06 178 L799.06 384" stroke="#dce5ed" stroke-width="1" fill="none"/>
+<text x="799.06" y="416" font-size="16" fill="#476075" font-weight="400" text-anchor="middle">100</text>
+<path d="M882.0 178 L882.0 384" stroke="#dce5ed" stroke-width="1" fill="none"/>
+<text x="882.0" y="416" font-size="16" fill="#476075" font-weight="400" text-anchor="middle">200</text>
+<text x="48" y="210" font-size="21" fill="#112a41" font-weight="700" text-anchor="start">8,192</text>
+<path d="M301.44 203 L556.34 203" stroke="#cbd9e4" stroke-width="5" fill="none"/>
+<circle cx="301.44" cy="203" r="8" fill="#007869"/>
+<circle cx="556.34" cy="203" r="8" fill="#2858bd"/>
+<text x="285.44" y="209" font-size="17" fill="#007869" font-weight="700" text-anchor="end">1.563</text>
+<text x="572.34" y="209" font-size="17" fill="#2858bd" font-weight="700" text-anchor="start">13.155</text>
+<text x="1062" y="209" font-size="19" fill="#112a41" font-weight="700" text-anchor="end">8.4×</text>
+<text x="48" y="287" font-size="21" fill="#112a41" font-weight="700" text-anchor="start">32,768</text>
+<path d="M307.12 280 L702.83 280" stroke="#cbd9e4" stroke-width="5" fill="none"/>
+<circle cx="307.12" cy="280" r="8" fill="#007869"/>
+<circle cx="702.83" cy="280" r="8" fill="#2858bd"/>
+<text x="291.12" y="286" font-size="17" fill="#007869" font-weight="700" text-anchor="end">1.639</text>
+<text x="718.83" y="286" font-size="17" fill="#2858bd" font-weight="700" text-anchor="start">44.746</text>
+<text x="1062" y="286" font-size="19" fill="#112a41" font-weight="700" text-anchor="end">27.3×</text>
+<text x="48" y="364" font-size="21" fill="#112a41" font-weight="700" text-anchor="start">131,072</text>
+<path d="M361.27 357 L874.17 357" stroke="#cbd9e4" stroke-width="5" fill="none"/>
+<circle cx="361.27" cy="357" r="8" fill="#007869"/>
+<circle cx="874.17" cy="357" r="8" fill="#2858bd"/>
+<text x="345.27" y="363" font-size="17" fill="#007869" font-weight="700" text-anchor="end">2.577</text>
+<text x="890.17" y="363" font-size="17" fill="#2858bd" font-weight="700" text-anchor="start">187.327</text>
+<text x="1062" y="363" font-size="19" fill="#112a41" font-weight="700" text-anchor="end">72.7×</text>
+<text x="36" y="486" font-size="17" fill="#476075" font-weight="400" text-anchor="start">Right column shows cold time divided by replay time. Each replay recomputed 512 tokens.</text>
+</g>
+</svg>

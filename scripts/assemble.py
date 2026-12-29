@@ -144,7 +144,7 @@ def assemble(stock, src, out):
         shutil.copyfile(verify(ROOT / 'scheduler' / name, digest), out / 'scheduler' / name)
     for path in out.rglob('*'):
         path.chmod(0o755 if path.is_dir() else 0o644)
-    for name in ('Dockerfile', 'NOTICE'):
+    for name in ('Dockerfile', 'NOTICE', 'LICENSE'):
         shutil.copyfile(ROOT / name, out / name)
     shutil.copytree(ROOT / 'licenses', out / 'licenses')
     print('Verified 38 vLLM files, dual-rail C++ source and 3 scheduler files.')

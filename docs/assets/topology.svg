@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="580" viewBox="0 0 1120 580" role="img" aria-labelledby="title desc">
+<title id="title">Eight GB10 systems on two RoCEv2 rails</title><desc id="desc">Rank zero serves the API. All eight ranks connect to both rails. One storage rank exports weights to the other seven. Each rank has private NVMe.</desc>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<rect x="0" y="0" width="1120" height="580" rx="18" fill="#0b2032"/>
+<text x="40" y="48" font-size="29" fill="#f4fbff" font-weight="700" text-anchor="start">Eight GB10 nodes   /   two RoCEv2 rails</text>
+<text x="1080" y="46" font-size="19" fill="#b1cada" font-weight="700" text-anchor="end">TP8    DCP8    PP1</text>
+<rect x="40" y="78" width="306" height="74" rx="12" fill="#16364b"/>
+<text x="58" y="107" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="start">OpenAI API</text>
+<text x="58" y="134" font-size="17" fill="#b1cada" font-weight="400" text-anchor="start">Rank 0  ·  port 9527</text>
+<rect x="371" y="78" width="709" height="74" rx="12" fill="#16364b"/>
+<text x="392" y="107" font-size="19" fill="#ffd483" font-weight="700" text-anchor="start">Single-copy weights   /   NFS 4.2</text>
+<text x="392" y="134" font-size="17" fill="#f4fbff" font-weight="400" text-anchor="start">One storage rank  ·  seven read-only clients  ·  282 shards</text>
+<path d="M100 152 L100 215" stroke="#f4fbff" stroke-width="3" fill="none"/>
+<path d="M726 152 L726 182" stroke="#ffd483" stroke-width="2" fill="none"/>
+<path d="M124 182 L1034 182" stroke="#ffd483" stroke-width="2" fill="none"/>
+<path d="M124 182 L124 215" stroke="#ffd483" stroke-width="2" fill="none"/>
+<circle cx="124" cy="182" r="4" fill="#ffd483"/>
+<rect x="40" y="215" width="117" height="131" rx="10" fill="#1c4155"/>
+<text x="98" y="249" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="middle">Rank 0</text>
+<text x="98" y="276" font-size="17" fill="#b1cada" font-weight="400" text-anchor="middle">GB10</text>
+<rect x="51" y="292" width="95" height="36" rx="6" fill="#0b2337"/>
+<text x="98" y="316" font-size="16" fill="#f4fbff" font-weight="700" text-anchor="middle">NVMe</text>
+<path d="M80 346 L80 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<path d="M116 346 L116 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<path d="M254 182 L254 215" stroke="#ffd483" stroke-width="2" fill="none"/>
+<circle cx="254" cy="182" r="4" fill="#ffd483"/>
+<rect x="170" y="215" width="117" height="131" rx="10" fill="#143249"/>
+<text x="228" y="249" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="middle">Rank 1</text>
+<text x="228" y="276" font-size="17" fill="#b1cada" font-weight="400" text-anchor="middle">GB10</text>
+<rect x="181" y="292" width="95" height="36" rx="6" fill="#0b2337"/>
+<text x="228" y="316" font-size="16" fill="#f4fbff" font-weight="700" text-anchor="middle">NVMe</text>
+<path d="M210 346 L210 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<path d="M246 346 L246 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<path d="M384 182 L384 215" stroke="#ffd483" stroke-width="2" fill="none"/>
+<circle cx="384" cy="182" r="4" fill="#ffd483"/>
+<rect x="300" y="215" width="117" height="131" rx="10" fill="#143249"/>
+<text x="358" y="249" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="middle">Rank 2</text>
+<text x="358" y="276" font-size="17" fill="#b1cada" font-weight="400" text-anchor="middle">GB10</text>
+<rect x="311" y="292" width="95" height="36" rx="6" fill="#0b2337"/>
+<text x="358" y="316" font-size="16" fill="#f4fbff" font-weight="700" text-anchor="middle">NVMe</text>
+<path d="M340 346 L340 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<path d="M376 346 L376 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<path d="M514 182 L514 215" stroke="#ffd483" stroke-width="2" fill="none"/>
+<circle cx="514" cy="182" r="4" fill="#ffd483"/>
+<rect x="430" y="215" width="117" height="131" rx="10" fill="#143249"/>
+<text x="488" y="249" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="middle">Rank 3</text>
+<text x="488" y="276" font-size="17" fill="#b1cada" font-weight="400" text-anchor="middle">GB10</text>
+<rect x="441" y="292" width="95" height="36" rx="6" fill="#0b2337"/>
+<text x="488" y="316" font-size="16" fill="#f4fbff" font-weight="700" text-anchor="middle">NVMe</text>
+<path d="M470 346 L470 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<path d="M506 346 L506 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<path d="M644 182 L644 215" stroke="#ffd483" stroke-width="2" fill="none"/>
+<circle cx="644" cy="182" r="4" fill="#ffd483"/>
+<rect x="560" y="215" width="117" height="131" rx="10" fill="#143249"/>
+<text x="618" y="249" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="middle">Rank 4</text>
+<text x="618" y="276" font-size="17" fill="#b1cada" font-weight="400" text-anchor="middle">GB10</text>
+<rect x="571" y="292" width="95" height="36" rx="6" fill="#0b2337"/>
+<text x="618" y="316" font-size="16" fill="#f4fbff" font-weight="700" text-anchor="middle">NVMe</text>
+<path d="M600 346 L600 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<path d="M636 346 L636 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<path d="M774 182 L774 215" stroke="#ffd483" stroke-width="2" fill="none"/>
+<circle cx="774" cy="182" r="4" fill="#ffd483"/>
+<rect x="690" y="215" width="117" height="131" rx="10" fill="#143249"/>
+<text x="748" y="249" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="middle">Rank 5</text>
+<text x="748" y="276" font-size="17" fill="#b1cada" font-weight="400" text-anchor="middle">GB10</text>
+<rect x="701" y="292" width="95" height="36" rx="6" fill="#0b2337"/>
+<text x="748" y="316" font-size="16" fill="#f4fbff" font-weight="700" text-anchor="middle">NVMe</text>
+<path d="M730 346 L730 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<path d="M766 346 L766 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<path d="M904 182 L904 215" stroke="#ffd483" stroke-width="2" fill="none"/>
+<circle cx="904" cy="182" r="4" fill="#ffd483"/>
+<rect x="820" y="215" width="117" height="131" rx="10" fill="#143249"/>
+<text x="878" y="249" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="middle">Rank 6</text>
+<text x="878" y="276" font-size="17" fill="#b1cada" font-weight="400" text-anchor="middle">GB10</text>
+<rect x="831" y="292" width="95" height="36" rx="6" fill="#0b2337"/>
+<text x="878" y="316" font-size="16" fill="#f4fbff" font-weight="700" text-anchor="middle">NVMe</text>
+<path d="M860 346 L860 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<path d="M896 346 L896 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<path d="M1034 182 L1034 215" stroke="#ffd483" stroke-width="2" fill="none"/>
+<circle cx="1034" cy="182" r="4" fill="#ffd483"/>
+<rect x="950" y="215" width="117" height="131" rx="10" fill="#143249"/>
+<text x="1008" y="249" font-size="19" fill="#f4fbff" font-weight="700" text-anchor="middle">Rank 7</text>
+<text x="1008" y="276" font-size="17" fill="#b1cada" font-weight="400" text-anchor="middle">GB10</text>
+<rect x="961" y="292" width="95" height="36" rx="6" fill="#0b2337"/>
+<text x="1008" y="316" font-size="16" fill="#f4fbff" font-weight="700" text-anchor="middle">NVMe</text>
+<path d="M990 346 L990 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<path d="M1026 346 L1026 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<path d="M40 389 L1080 389" stroke="#53dfbf" stroke-width="3" fill="none"/>
+<circle cx="80" cy="389" r="6" fill="#53dfbf"/>
+<circle cx="210" cy="389" r="6" fill="#53dfbf"/>
+<circle cx="340" cy="389" r="6" fill="#53dfbf"/>
+<circle cx="470" cy="389" r="6" fill="#53dfbf"/>
+<circle cx="600" cy="389" r="6" fill="#53dfbf"/>
+<circle cx="730" cy="389" r="6" fill="#53dfbf"/>
+<circle cx="860" cy="389" r="6" fill="#53dfbf"/>
+<circle cx="990" cy="389" r="6" fill="#53dfbf"/>
+<path d="M40 428 L1080 428" stroke="#80b7ff" stroke-width="3" fill="none"/>
+<circle cx="116" cy="428" r="6" fill="#80b7ff"/>
+<circle cx="246" cy="428" r="6" fill="#80b7ff"/>
+<circle cx="376" cy="428" r="6" fill="#80b7ff"/>
+<circle cx="506" cy="428" r="6" fill="#80b7ff"/>
+<circle cx="636" cy="428" r="6" fill="#80b7ff"/>
+<circle cx="766" cy="428" r="6" fill="#80b7ff"/>
+<circle cx="896" cy="428" r="6" fill="#80b7ff"/>
+<circle cx="1026" cy="428" r="6" fill="#80b7ff"/>
+<text x="40" y="480" font-size="20" fill="#53dfbf" font-weight="700" text-anchor="start">Rail A   /   4 peers</text>
+<text x="40" y="510" font-size="17" fill="#f4fbff" font-weight="400" text-anchor="start">Pairs with opposite rank parity</text>
+<text x="580" y="480" font-size="20" fill="#80b7ff" font-weight="700" text-anchor="start">Rail B   /   3 peers</text>
+<text x="580" y="510" font-size="17" fill="#f4fbff" font-weight="400" text-anchor="start">Pairs with the same rank parity</text>
+<text x="40" y="556" font-size="16" fill="#b1cada" font-weight="400" text-anchor="start">Logical paths for one-shot collectives. NFS may share the first interface.</text>
+</g>
+</svg>

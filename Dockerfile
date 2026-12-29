@@ -8,7 +8,7 @@ COPY --from=compiler /tmp/libroce_dual.so /opt/flash-syslib/libroce_1shot_verbs.
 COPY vllm/ /usr/local/lib/python3.14/dist-packages/vllm/
 COPY scheduler/ /opt/r3/
 COPY licenses/ /opt/glm54/licenses/
-COPY NOTICE /opt/glm54/NOTICE
+COPY NOTICE LICENSE /opt/glm54/
 ENV PYTHONPATH=/opt/r3:/usr/local/lib/python3.14/dist-packages
-RUN python3 -c "import ctypes as c; x=c.CDLL('/opt/flash-syslib/libroce_1shot_verbs.so'); assert (x.roce_ar_world(),x.roce_ar_rails())==(8,2)"
+RUN python3 -c "import ctypes as c; x=c.CDLL('/opt/flash-syslib/libroce_1shot_verbs.so'); assert hasattr(x,'roce_dual_create') and (x.roce_ar_world(),x.roce_ar_rails())==(8,2)"
 LABEL org.opencontainers.image.title="GLM-5.4 TP8 DCP8 FP8 DS MLA"

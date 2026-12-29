@@ -11,7 +11,7 @@ SITE = '/usr/local/lib/python3.14/dist-packages/'
 CHECK = """
 import ast, ctypes, hashlib, json, pathlib, sys
 lib = ctypes.CDLL('/opt/flash-syslib/libroce_1shot_verbs.so')
-if (lib.roce_ar_world(), lib.roce_ar_rails()) != (8, 2):
+if not hasattr(lib, "roce_dual_create") or (lib.roce_ar_world(), lib.roce_ar_rails()) != (8, 2):
     sys.exit("wrong ABI")
 for name, digest in json.load(sys.stdin).items():
     data = pathlib.Path(name).read_bytes()

@@ -26,10 +26,10 @@
   },
   "image": "vllm/vllm-openai@sha256:81ec2fad27c37c86ad0cc6bec1ba667d84a249eb837cbdc22ea6066a323138a4",
   "outputs": {
-    "roce_1shot/roce_1shot_verbs.cpp": "715960818ddf2be739eb4cca6b701508c0c2ae39d803b8f50059aa1e0fd171a2",
+    "roce_1shot/roce_1shot_verbs.cpp": "7fd7d0f7e108d9f7ba64bfb12bc1800136d568c2096982d93af97b735ee74616",
     "vllm/config/vllm.py": "379eb37742c646cdc4fac0231fa36061eb2fd5b92eaa34124088857b0029f29f",
     "vllm/distributed/device_communicators/cuda_communicator.py": "44c89be8c05148ba67b61849d79d246de741120726fdd651ef622117bf8d95ea",
-    "vllm/distributed/device_communicators/roce_1shot_all_reduce.py": "2aea89da4e3d271116fde4c85908c6ab0cc9fa8f28c0c4864b3a1c5b6d88cb7d",
+    "vllm/distributed/device_communicators/roce_1shot_all_reduce.py": "a45d4bf4364216af73e385c43633d98180c49dfa3326e9b3e91efb4e7e100653",
     "vllm/distributed/kv_transfer/kv_connector/v1/offloading/config.py": "bddf5f4552febd8fbc36bffbe49ff210b55027703c320c1c80ba6db4d0789c5d",
     "vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py": "d46d02d86f35b9eae288ffd71c8b0e7d24e2eefc08996729ad5af1aee629ee67",
     "vllm/distributed/kv_transfer/kv_connector/v1/offloading/store_triggers/candidates.py": "8a18994ad682e85cfd593dde40235d61c92e229e3fc8c78aa08d581d6d48bd83",

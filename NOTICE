@@ -1,6 +1,11 @@
 GLM-5.4 on eight DGX Spark systems
 =================================
 
+Copyright 2026 GLM-5.4-8x-DGX-Spark contributors
+
+Project contributions are licensed under the Apache License, Version 2.0.
+See LICENSE. The notices below preserve upstream terms and attribution.
+
 This repository ships deployment code and changes to other projects.
 Model parameters, the base container and the fetched upstream source trees
 are separate downloads. Their original terms continue to apply.
@@ -25,6 +30,7 @@ and CUDA implementation to use eight ranks, guards and revised layouts.
 FP8 DS MLA. 03-prefill-indexer.patch adapts vLLM and TonyD attention and
 sparse selection. scripts/assemble.py ports the serving patches to the
 pinned runner, removing unused tier and draft hooks and adapting the API.
-The scheduler, orchestration, gather and selector helpers are maintained
-here. See config/sources.lock.json for file-level provenance. The Apache
+04-configurable-fabric.patch changes the Python and C++ transport to
+accept local HCA names and a GID slot. The scheduler, orchestration, gather
+and selector helpers are maintained here. See config/sources.lock.json for file-level provenance. The Apache
 license applying to upstream components is in licenses/Apache-2.0.txt.

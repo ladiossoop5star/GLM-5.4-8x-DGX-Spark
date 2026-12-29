@@ -1,0 +1,76 @@
+--- a/roce_1shot/roce_1shot_verbs.cpp
++++ b/roce_1shot/roce_1shot_verbs.cpp
+@@ -33,7 +33,7 @@
+ 
+ struct RoceArHandle {
+   int my_rank = 0;
+-  int gid_index = 3;
++  int gid_index = -1;
+   uint8_t port_num = 1;
+   ibv_mtu path_mtu = IBV_MTU_4096;
+ 
+@@ -212,7 +212,12 @@
+ size_t roce_ar_recv_stride() { return WORLD * RECV_MAX_BYTES; }
+ static_assert(WORLD == 8 && SLOTS == 8, "CUDA layout mismatch");
+ 
+-void* roce_ar_create(int my_rank, const char* dev_name, int gid_index) {
++// Eight-rank port: both HCA names and the local RoCEv2 GID slot come from the inventory.
++void* roce_dual_create(int my_rank, const char* first, const char* second, int gid_index) {
++  if (!first || !second || !*first || !*second || std::strcmp(first, second) == 0 ||
++      gid_index < 0 || gid_index > 255) {
++    return nullptr;
++  }
+   if (my_rank < 0 || my_rank >= WORLD) {
+     std::fprintf(stderr, "[roce_1shot] invalid rank %d\n", my_rank);
+     return nullptr;
+@@ -235,7 +240,7 @@
+   h->region = static_cast<ShmRegion*>(raw);
+   for (int which=0; which<2; ++which) {
+   auto &rail = h->rails[which];
+-  const char* device_name = which ? "roceP2p1s0f0" : dev_name;
++  const char* device_name = which ? second : first;
+   int num_devs = 0;
+   ibv_device** dev_list = ibv_get_device_list(&num_devs);
+   if (!dev_list || num_devs == 0) {
+--- a/vllm/distributed/device_communicators/roce_1shot_all_reduce.py
++++ b/vllm/distributed/device_communicators/roce_1shot_all_reduce.py
+@@ -374,18 +374,23 @@
+ 
+ 
+         lib_path = os.environ.get("VLLM_ROCE_1SHOT_LIB", "/opt/flash-syslib/libroce_1shot_verbs.so")
+-        dev_name = os.environ.get("VLLM_ROCE_1SHOT_DEV", "rocep1s0f0")
+-        gid_idx = int(os.environ.get("VLLM_ROCE_1SHOT_GID", os.environ.get("NCCL_IB_GID_INDEX", "3")))
++        # Eight-rank port: never silently substitute another HCA or GID.
++        dev_name = os.environ["VLLM_ROCE_1SHOT_DEV"]
++        second = os.environ["VLLM_ROCE_1SHOT_DEV2"]
++        gid_idx = int(os.environ["VLLM_ROCE_1SHOT_GID"])
++        if (not dev_name or not second or dev_name == second or not 0 <= gid_idx <= 255
++                or gid_idx != int(os.environ["NCCL_IB_GID_INDEX"])):
++            raise ValueError("invalid two-rail device names or mismatched GID index")
+ 
+         self.lib = ctypes.CDLL(lib_path)
+         self._bind_verbs_abi()
+-        if self.lib.roce_ar_rails()!=2 or dev_name!="rocep1s0f0" or gid_idx!=3:
++        if self.lib.roce_ar_rails() != 2:
+             raise RuntimeError("dual-rail ABI or topology mismatch")
+         if (self.lib.roce_ar_world(), self.lib.roce_ar_send_stride(), self.lib.roce_ar_recv_stride()) != (WORLD, SEND_MAX_BYTES, WORLD*RECV_MAX_BYTES):
+             raise RuntimeError("incompatible RDMA library")
+-        self.handle = self.lib.roce_ar_create(self.rank, dev_name.encode(), gid_idx)
++        self.handle = self.lib.roce_dual_create(self.rank, dev_name.encode(), second.encode(), gid_idx)
+         if not self.handle:
+-            raise RuntimeError(f"roce_ar_create failed on rank {self.rank} dev={dev_name} gid={gid_idx}")
++            raise RuntimeError(f"roce_dual_create failed on rank {self.rank} devices={dev_name},{second} gid={gid_idx}")
+ 
+         loc_addr = ctypes.c_uint64()
+         loc_rkey = (ctypes.c_uint32 * WORLD)()
+@@ -517,8 +522,8 @@
+         atexit.register(self.close)
+ 
+     def _bind_verbs_abi(self) -> None:
+-        self.lib.roce_ar_create.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+-        self.lib.roce_ar_create.restype = ctypes.c_void_p
++        self.lib.roce_dual_create.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
++        self.lib.roce_dual_create.restype = ctypes.c_void_p
+         self.lib.roce_dual_get_local_info.argtypes = [
+             ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint32),
+             ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_uint8),

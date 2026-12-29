@@ -1,5 +1,6 @@
 """Per-rank operations. The head streams this program over SSH."""
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -22,10 +23,46 @@ def output(*cmd):
     return sp.check_output(cmd, text=True, timeout=30).strip()
 
 
+def fabric_env(fabric):
+    first, second = fabric['netdevs']
+    h0, h1 = fabric['hcas']
+    gid = str(fabric['gid_index'])
+    return {
+        'GLOO_SOCKET_IFNAME': first, 'MN_IF_NAME': first, 'TP_SOCKET_IFNAME': first,
+        'OMPI_MCA_btl_tcp_if_include': first, 'NCCL_SOCKET_IFNAME': f'{first},{second}',
+        'NCCL_IB_HCA': f'{h0},{h1}', 'UCX_NET_DEVICES': f'{h0}:1,{h1}:1',
+        'NCCL_IB_GID_INDEX': gid, 'VLLM_ROCE_1SHOT_GID': gid,
+        'VLLM_ROCE_1SHOT_DEV': h0, 'VLLM_ROCE_1SHOT_DEV2': h1,
+    }
+
+
+def check_rail(fabric, index, sysfs=Path('/sys/class')):
+    """Port 1 must expose a live, nonempty RoCEv2 GID for this interface."""
+    dev = fabric['hcas'][index]
+    nic = fabric['netdevs'][index]
+    slot = str(fabric['gid_index'])
+    port = sysfs / 'infiniband' / dev / 'ports/1'
+    attrs = port / 'gid_attrs'
+    name = f'{dev}/1 GID {slot}'
+    require((port / 'state').read_text().strip().split()[-1:] == ['ACTIVE'], f'{dev} inactive')
+    require((attrs / 'types' / slot).read_text().strip() == 'RoCE v2', f'{name} is not RoCE v2')
+    require((attrs / 'ndevs' / slot).read_text().strip() == nic, f'{name} does not map to {nic}')
+    gid = ipaddress.IPv6Address((port / 'gids' / slot).read_text().strip())
+    require(not gid.is_unspecified, f'{name} is unassigned')
+    net = sysfs / 'net' / nic
+    require((net / 'operstate').read_text().strip() == 'up', f'{nic} link down')
+    return int((net / 'mtu').read_text())
+
+
+def check_address(node):
+    nic = node['fabric']['netdevs'][0]
+    ips = json.loads(output('ip', '-j', '-4', 'addr', 'show', 'dev', nic))
+    require(node['ip'] in [a['local'] for dev in ips for a in dev['addr_info']], 'wrong fabric IP')
+
+
 def identity():
     require(socket.gethostname().split('.')[0] == NODE['host'], 'wrong host')
-    ips = json.loads(output('ip', '-j', '-4', 'addr', 'show', 'dev', 'enp1s0f0np0'))
-    require(NODE['ip'] in [a['local'] for nic in ips for a in nic['addr_info']], 'wrong fabric IP')
+    check_address(NODE)
     require(DIR.resolve() == DIR and DIR.is_dir() and DIR.owner() == output('id', '-un'),
             'data_dir must be a dedicated directory owned by the deployment account')
 
@@ -107,10 +144,8 @@ def preflight():
             'GPU already in use')
     for port in (CFG['api_port'], CFG['master_port']):
         require(not output('ss', '-Hln', 'sport = :' + str(port)), f'port {port} in use')
-    for dev in ('rocep1s0f0', 'roceP2p1s0f0'):
-        port = Path('/sys/class/infiniband') / dev / 'ports/1'
-        require('ACTIVE' in (port / 'state').read_text(), f'{dev} inactive')
-        require('RoCE v2' in (port / 'gid_attrs/types/3').read_text(), 'expected RoCE v2 GID 3')
+    for index in range(2):
+        check_rail(NODE['fabric'], index)
     for path in (DIR / 'cache', DIR / 'nvme-fp8-d8-v1'):
         require(path.resolve() == path and path.is_dir() and path.stat().st_mode & 0o077 == 0,
                 f'unsafe cache path: {path}')
@@ -123,7 +158,9 @@ def preflight():
 def command(cfg, rank, iid, tag):
     root = Path(cfg['data_dir'])
     engine = cfg['engine']
-    env = dict(engine['environment'], **cfg['network'], VLLM_HOST_IP=cfg['nodes'][rank]['ip'])
+    node = cfg['nodes'][rank]
+    env = {**engine['environment'], **cfg['network'], **fabric_env(node['fabric']),
+           'VLLM_HOST_IP': node['ip']}
     cmd = ['docker', 'run', '--pull=never', '-d', '--name', f'glm54-eight-r{rank}',
            '--label', LABEL + '=' + tag, '--restart=no', '--stop-timeout=60',
            '--network=host', '--ipc=host', '--gpus=all', '--device=/dev/infiniband:/dev/infiniband',
@@ -155,6 +192,9 @@ def run(action, cfg, rank, tag):
     WEIGHTS = DIR / 'weights'
     SOURCE = cfg['nodes'][STORAGE]['ip'] + ':' + str(WEIGHTS)
     NAME = f'glm54-eight-r{rank}'
+    if action == 'doctor':
+        print(json.dumps(diagnose(cfg, rank)))
+        return
     identity()
     if action == 'init':
         init()

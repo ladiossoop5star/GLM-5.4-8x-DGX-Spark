@@ -11,9 +11,9 @@ Use eight dedicated ARM64 DGX Spark GB10 hosts. Rank 0 runs the controller. A ra
 | Storage host | NFS kernel server already running, Python requests available to `python3 -I`. The head and storage host need outbound HTTPS for the downloads. |
 | Memory | At least 100 GiB MemAvailable and no compute processes when starting. |
 | Storage | Local NVMe data path on every host. Plan for about 407 GB of model files on the storage host, Docker layers everywhere, a temporary compressed image archive on the head, compile caches, up to 100 GiB of disk KV per rank and 64 GiB free space per rank. |
-| Fabric | Two active RoCEv2 ports, working switch and routes. RoCE devices `rocep1s0f0` and `roceP2p1s0f0` use port 1 and GID index 3. Netdevs are `enp1s0f0np0` and `enP2p1s0f0np0`. |
+| Fabric | Two active RoCEv2 ports with corresponding Ethernet interfaces. Port 1 on each HCA must expose a valid RoCEv2 GID at the chosen local index. |
 
-The dual-rail transport checks these device names and the GID in code. An inventory change alone cannot port it to different hardware. Validate MTU, GID addresses, PFC/ECN policy and connectivity with your fabric administrator. No script changes global networking.
+Validate MTU, GID addresses, PFC/ECN policy and connectivity before launch. The scripts leave host network configuration unchanged.
 
 Choose a dedicated, empty, local data directory. For the example path run this on **each host** as the intended deployment account. Check the path first. It must belong to the account and allow directory traversal for read-only NFS access.
 
@@ -21,8 +21,9 @@ Choose a dedicated, empty, local data directory. For the example path run this o
 test ! -e /srv/glm54-eight && sudo install -d -m 0711 -o "$(id -un)" -g "$(id -gn)" /srv/glm54-eight
 nvidia-smi
 ip -br address
-for dev in rocep1s0f0 roceP2p1s0f0; do
-  cat /sys/class/infiniband/$dev/ports/1/{state,gid_attrs/types/3,gids/3}
+for port in /sys/class/infiniband/*/ports/1; do
+  echo "$port"
+  grep -H . "$port"/gid_attrs/{ndevs,types}/* 2>/dev/null
 done
 ```
 
@@ -37,7 +38,45 @@ Copy [the example](../config/cluster.example.json) to `config/cluster.json`. The
 * `bind_address` defaults to `127.0.0.1`. Use the head fabric IP only behind an appropriate access boundary. The API has no built-in authentication in this recipe. Keep the API and distributed master ports distinct.
 * Do not edit the inventory or replace code during a run. Keep the controller's private `.local/` directory across restarts. Its run record scopes stop operations to the containers created by that deployment.
 
-Run `./glm54 plan` for a local preview of all eight command lines. It makes no network calls. Run `./glm54 init` to check node identity and create local directories. The launcher uses a single host network namespace and IPC on each dedicated machine.
+### Map the two rails
+
+The cluster-wide `fabric` object in `config/cluster.json` supplies the defaults. Each node can override any of its fields. This example shows a single element of the eight-element `nodes` array on a host with different device names.
+
+```json
+{
+  "host": "gb10-02",
+  "ip": "192.0.2.12",
+  "fabric": {
+    "netdevs": ["eth8", "eth9"],
+    "hcas": ["mlx5_2", "mlx5_3"],
+    "gid_index": 5
+  }
+}
+```
+
+Pair the first netdev with the first HCA and the second netdev with the second HCA. Keep the physical rail order consistent across the cluster. Rail A carries traffic to four peers of opposite rank parity. Rail B handles the other three peers. The IP must belong to rail A. Each rank uses **one GID index for both rails**, shared by NCCL and the one-shot transport. Indices may differ between hosts. Inventories without a fabric section retain the original example settings.
+
+Changing interface names or the GID only requires a new launch with the updated inventory once all ranks have the configurable transport image. Older images use a different native interface and do not accept the new parameters.
+
+### Check all ranks before installing
+
+```bash
+./glm54 plan
+./glm54 doctor
+./glm54 doctor --json
+```
+
+`plan` prints the eight commands locally. `doctor` probes rank 0 locally and the other seven over SSH. It can run before `init`, without a built image or model. It does not create directories, request sudo, alter mounts, start containers, allocate GPU memory or send inference requests. Use `--inventory PATH` with either command to inspect another inventory. Run the doctor from its head host.
+
+| Result | Interpretation |
+| --- | --- |
+| OK | The inspected prerequisites passed. No distributed collective or model ran. |
+| WARN | Host in use, memory under the fresh-start threshold, missing data directory, MTU differences, limited disk cache space or another condition needing review. |
+| FAIL | A blocking issue such as failed SSH, missing GB10, incorrect IP, disconnected device, incorrect GID mapping or insufficient NVMe space. |
+
+Exit status 0 means no blocking errors, 1 means at least one rank failed, and 2 indicates invalid arguments or inventory. The JSON report contains rank numbers, diagnostic messages, memory and disk figures, and per-rail MTU. The storage estimate counts missing weight files by size. It does not verify their contents or include future Docker layers. A full new disk KV pool needs up to 100 GiB above the 64 GiB reserve. For example, 95 GiB free leaves at most 31 GiB for new blocks. Existing cache files may already occupy part of that budget.
+
+Run `./glm54 init` after preparing all hosts to check identity and create local directories. Each container shares its host network and IPC namespaces.
 
 ## 3. Build and distribute
 

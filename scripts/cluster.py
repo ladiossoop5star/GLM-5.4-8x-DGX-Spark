@@ -26,8 +26,26 @@ STATE = ROOT / '.local'
 ACTIVE = STATE / 'run.json'
 RANKS = range(8)
 SSH = ['ssh', '-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes',
-       '-oConnectTimeout=7', '-oServerAliveInterval=5', '-oServerAliveCountMax=2']
+       '-oUpdateHostKeys=no', '-oConnectTimeout=7', '-oServerAliveInterval=5', '-oServerAliveCountMax=2']
 WEIGHTS = json.loads((ROOT / 'config/weights.lock.json').read_text())
+
+
+def fabric(defaults, override):
+    keys = {'netdevs', 'hcas', 'gid_index'}
+    for item in (defaults, override):
+        require(isinstance(item, dict) and item.keys() <= keys, 'unexpected fabric fields')
+    result = {**defaults, **override}
+    require(result.keys() == keys, 'fabric requires netdevs, hcas and gid_index')
+    for key, limit in [('netdevs', 15), ('hcas', 63)]:
+        pair = result[key]
+        require(isinstance(pair, list) and len(pair) == 2 and pair[0] != pair[1],
+                f'expected two distinct {key}')
+        for name in pair:
+            require(isinstance(name, str) and len(name) <= limit and
+                    re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', name), f'invalid {key} name')
+    gid = result['gid_index']
+    require(type(gid) is int and 0 <= gid <= 255, 'gid_index must be an integer from 0 to 255')
+    return result
 
 
 def configuration(path):
@@ -37,7 +55,12 @@ def configuration(path):
             'expected eight ranks and storage_rank between 0 and 7')
     for key in ('ip', 'host'):
         require(len(set(n[key] for n in nodes)) == 8, 'duplicate ' + key)
+    # Inventories from the initial package use the original example fabric.
+    defaults = cfg.get('fabric', json.loads(
+        (ROOT / 'config/cluster.example.json').read_text())['fabric'])
+    fabric(defaults, {})
     for n in nodes:
+        n['fabric'] = fabric(defaults, n.get('fabric', {}))
         addr = ipaddress.IPv4Address(n['ip'])
         require(not (addr.is_loopback or addr.is_multicast or addr.is_unspecified), 'invalid IP')
         require(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9-]{0,62}', n['host']), 'invalid short hostname')
@@ -61,6 +84,9 @@ def parallel(function, ranks=RANKS, workers=8):
 
 def script(action, cfg, rank, tag):
     body = (ROOT / 'scripts/worker.py').read_text()
+    if action == 'doctor':
+        body += '\n' + (ROOT / 'scripts/doctor.py').read_text()
+        body += '\nLOCK = ' + repr(WEIGHTS)
     if action == 'weights':
         body += '\n' + (ROOT / 'scripts/weights.py').read_text()
         body += '\nLOCK = ' + repr(WEIGHTS)
@@ -73,7 +99,9 @@ def remote(cfg, i):
 
 def invoke(cfg, i, action, tag='', timeout=120):
     cmd = remote(cfg, i) + ['python3', '-I', '-']
-    p = sp.run(cmd, input=script(action, cfg, i, tag), stdout=None if action == 'weights' else sp.PIPE,
+    p = sp.run(cmd, input=script(action, cfg, i, tag),
+               stderr=sp.PIPE if action == 'doctor' else None,
+               stdout=None if action == 'weights' else sp.PIPE,
                text=True, timeout=timeout)
     require(p.returncode == 0, f'{action} failed on rank {i}')
     return (p.stdout or '').strip()
@@ -227,10 +255,30 @@ def stop():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['plan', 'init', 'weights', 'mount', 'distribute',
+    parser.add_argument('action', choices=['plan', 'doctor', 'init', 'weights', 'mount', 'distribute',
                                           'check', 'start', 'stop', 'status', 'health', 'restart'])
-    action = parser.parse_args().action
-    cfg = configuration(ROOT / 'config/cluster.json')
+    parser.add_argument('--inventory', type=Path, help='alternate inventory for doctor or plan')
+    parser.add_argument('--json', action='store_true', help='machine-readable doctor output')
+    args = parser.parse_args()
+    action = args.action
+    if args.inventory and action not in ('doctor', 'plan'):
+        parser.error('--inventory is only available for doctor and plan')
+    if args.json and action != 'doctor':
+        parser.error('--json requires doctor')
+    path = args.inventory or ROOT / 'config/cluster.json'
+    try:
+        cfg = configuration(path)
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+        parser.error(f'inventory: {exc}. See config/cluster.example.json')
+    if action == 'doctor':
+        from doctor import report
+        def probe(i):
+            try:
+                return json.loads(invoke(cfg, i, 'doctor', timeout=65))
+            except (OSError, ValueError, RuntimeError, sp.SubprocessError) as exc:
+                return dict(rank=i, errors=[f'probe failed ({type(exc).__name__}), check SSH and Python'],
+                            warnings=[], metrics={})
+        raise SystemExit(report(parallel(probe), args.json))
     if action == 'plan':
         for i in RANKS:
             print(shlex.join(command(cfg, i, IMAGE, 'preview')))
