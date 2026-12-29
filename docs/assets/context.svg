@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="563" viewBox="0 0 1120 563" role="img" aria-labelledby="title desc">
+<title id="title">Cold processing rate and time to first token</title><desc id="desc">One request at a time. Each row compares an uncached input with an identical prompt replayed from the GPU cache.</desc>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<rect x="0" y="0" width="1120" height="563" rx="18" fill="#f3f7fb"/>
+<text x="36" y="47" font-size="28" fill="#112a41" font-weight="700" text-anchor="start">From 4,096 tokens to a near-full context</text>
+<text x="36" y="81" font-size="17" fill="#476075" font-weight="400" text-anchor="start">Single request  /  zero initial hits  /  one output token on the cold pass</text>
+<rect x="24" y="106" width="1072" height="427" rx="12" fill="#ffffff"/>
+<text x="48" y="143" font-size="17" fill="#112a41" font-weight="700" text-anchor="start">Input tokens</text>
+<text x="225" y="143" font-size="17" fill="#2858bd" font-weight="700" text-anchor="start">Cold prefill  ·  tok/s</text>
+<text x="863" y="143" font-size="17" fill="#112a41" font-weight="700" text-anchor="end">Cold TTFT</text>
+<text x="1060" y="143" font-size="17" fill="#007869" font-weight="700" text-anchor="end">GPU replay</text>
+<path d="M48 162 L1060 162" stroke="#cbd9e4" stroke-width="1" fill="none"/>
+<text x="48" y="193" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">4,096</text>
+<rect x="225" y="178" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="178" width="350.03" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="193" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">736.90</text>
+<text x="863" y="193" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">5.56 s</text>
+<text x="1060" y="193" font-size="17" fill="#007869" font-weight="700" text-anchor="end">1.02 s</text>
+<text x="48" y="232" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">16,384</text>
+<rect x="225" y="217" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="217" width="308.97" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="232" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">650.46</text>
+<text x="863" y="232" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">25.19 s</text>
+<text x="1060" y="232" font-size="17" fill="#007869" font-weight="700" text-anchor="end">1.12 s</text>
+<text x="48" y="271" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">32,768</text>
+<rect x="225" y="256" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="256" width="325.56" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="271" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">685.38</text>
+<text x="863" y="271" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">47.81 s</text>
+<text x="1060" y="271" font-size="17" fill="#007869" font-weight="700" text-anchor="end">1.20 s</text>
+<text x="48" y="310" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">65,536</text>
+<rect x="225" y="295" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="295" width="315.08" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="310" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">663.33</text>
+<text x="863" y="310" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">98.80 s</text>
+<text x="1060" y="310" font-size="17" fill="#007869" font-weight="700" text-anchor="end">1.41 s</text>
+<text x="48" y="349" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">131,072</text>
+<rect x="225" y="334" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="334" width="302.7" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="349" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">637.27</text>
+<text x="863" y="349" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">205.68 s</text>
+<text x="1060" y="349" font-size="17" fill="#007869" font-weight="700" text-anchor="end">1.77 s</text>
+<text x="48" y="388" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">262,144</text>
+<rect x="225" y="373" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="373" width="269.66" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="388" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">567.70</text>
+<text x="863" y="388" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">461.76 s</text>
+<text x="1060" y="388" font-size="17" fill="#007869" font-weight="700" text-anchor="end">2.12 s</text>
+<text x="48" y="427" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">393,216</text>
+<rect x="225" y="412" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="412" width="257.96" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="427" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">543.08</text>
+<text x="863" y="427" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">724.05 s</text>
+<text x="1060" y="427" font-size="17" fill="#007869" font-weight="700" text-anchor="end">2.00 s</text>
+<text x="48" y="466" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">500,000</text>
+<rect x="225" y="451" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="451" width="238.16" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="466" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">501.38</text>
+<text x="863" y="466" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">997.24 s</text>
+<text x="1060" y="466" font-size="17" fill="#007869" font-weight="700" text-anchor="end">1.24 s</text>
+<text x="48" y="505" font-size="18" fill="#112a41" font-weight="700" text-anchor="start">999,744</text>
+<rect x="225" y="490" width="380" height="17" rx="3" fill="#e5edf8"/>
+<rect x="225" y="490" width="206.79" height="17" rx="3" fill="#2858bd"/>
+<text x="688" y="505" font-size="17" fill="#2858bd" font-weight="700" text-anchor="end">435.35</text>
+<text x="863" y="505" font-size="17" fill="#112a41" font-weight="400" text-anchor="end">2,296.40 s</text>
+<text x="1060" y="505" font-size="17" fill="#007869" font-weight="700" text-anchor="end">2.28 s</text>
+</g>
+</svg>

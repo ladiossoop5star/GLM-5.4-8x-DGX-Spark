@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="436" viewBox="0 0 1120 436" role="img" aria-labelledby="title desc">
+<title id="title">Output throughput by concurrency</title><desc id="desc">Five equally weighted tasks. Total speed rises from 26.68 to 106.03 tokens per second. Average user speed falls from 26.68 to 7.21.</desc>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<rect x="0" y="0" width="1120" height="436" rx="18" fill="#f3f7fb"/>
+<text x="36" y="47" font-size="29" fill="#112a41" font-weight="700" text-anchor="start">Decode scaling</text>
+<text x="36" y="81" font-size="17" fill="#476075" font-weight="400" text-anchor="start">Five workloads  /  256 output tokens per request  /  GPU prefix cache  /  MTP2</text>
+<rect x="24" y="105" width="526" height="302" rx="12" fill="#ffffff"/>
+<text x="46" y="142" font-size="21" fill="#112a41" font-weight="700" text-anchor="start">Total output</text>
+<text x="526" y="142" font-size="17" fill="#476075" font-weight="400" text-anchor="end">tok/s</text>
+<path d="M85 337 L530 337" stroke="#cbd9e4" stroke-width="1" fill="none"/>
+<text x="73" y="342" font-size="15" fill="#476075" font-weight="400" text-anchor="end">0</text>
+<path d="M85 256 L530 256" stroke="#cbd9e4" stroke-width="1" fill="none"/>
+<text x="73" y="261" font-size="15" fill="#476075" font-weight="400" text-anchor="end">60</text>
+<path d="M85 175 L96 175" stroke="#cbd9e4" stroke-width="1" fill="none"/>
+<text x="73" y="180" font-size="15" fill="#476075" font-weight="400" text-anchor="end">120</text>
+<rect x="103" y="300.98" width="42" height="36.02" rx="3" fill="#2858bd"/>
+<text x="124" y="290.98" font-size="16" fill="#2858bd" font-weight="700" text-anchor="middle">26.68</text>
+<text x="124" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">1</text>
+<rect x="176" y="281.77" width="42" height="55.23" rx="3" fill="#2858bd"/>
+<text x="197" y="271.77" font-size="16" fill="#2858bd" font-weight="700" text-anchor="middle">40.91</text>
+<text x="197" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">2</text>
+<rect x="249" y="263.64" width="42" height="73.36" rx="3" fill="#2858bd"/>
+<text x="270" y="253.64" font-size="16" fill="#2858bd" font-weight="700" text-anchor="middle">54.34</text>
+<text x="270" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">4</text>
+<rect x="322" y="251.95999999999998" width="42" height="85.04" rx="3" fill="#2858bd"/>
+<text x="343" y="241.95999999999998" font-size="16" fill="#2858bd" font-weight="700" text-anchor="middle">62.99</text>
+<text x="343" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">6</text>
+<rect x="395" y="240.38" width="42" height="96.62" rx="3" fill="#2858bd"/>
+<text x="416" y="230.38" font-size="16" fill="#2858bd" font-weight="700" text-anchor="middle">71.57</text>
+<text x="416" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">8</text>
+<rect x="468" y="193.86" width="42" height="143.14" rx="3" fill="#2858bd"/>
+<text x="489" y="183.86" font-size="16" fill="#2858bd" font-weight="700" text-anchor="middle">106.03</text>
+<text x="489" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">16</text>
+<text x="305" y="390" font-size="15" fill="#476075" font-weight="400" text-anchor="middle">Concurrent requests</text>
+<rect x="570" y="105" width="526" height="302" rx="12" fill="#ffffff"/>
+<text x="592" y="142" font-size="21" fill="#112a41" font-weight="700" text-anchor="start">Mean per user</text>
+<text x="1072" y="142" font-size="17" fill="#476075" font-weight="400" text-anchor="end">tok/s</text>
+<path d="M631 337 L1076 337" stroke="#cbd9e4" stroke-width="1" fill="none"/>
+<text x="619" y="342" font-size="15" fill="#476075" font-weight="400" text-anchor="end">0</text>
+<path d="M631 256 L1076 256" stroke="#cbd9e4" stroke-width="1" fill="none"/>
+<text x="619" y="261" font-size="15" fill="#476075" font-weight="400" text-anchor="end">15</text>
+<path d="M631 175 L642 175" stroke="#cbd9e4" stroke-width="1" fill="none"/>
+<text x="619" y="180" font-size="15" fill="#476075" font-weight="400" text-anchor="end">30</text>
+<rect x="649" y="192.93" width="42" height="144.07" rx="3" fill="#007869"/>
+<text x="670" y="182.93" font-size="16" fill="#007869" font-weight="700" text-anchor="middle">26.68</text>
+<text x="670" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">1</text>
+<rect x="722" y="224.14" width="42" height="112.86" rx="3" fill="#007869"/>
+<text x="743" y="214.14" font-size="16" fill="#007869" font-weight="700" text-anchor="middle">20.90</text>
+<text x="743" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">2</text>
+<rect x="795" y="259.73" width="42" height="77.27" rx="3" fill="#007869"/>
+<text x="816" y="249.73000000000002" font-size="16" fill="#007869" font-weight="700" text-anchor="middle">14.31</text>
+<text x="816" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">4</text>
+<rect x="868" y="276.74" width="42" height="60.26" rx="3" fill="#007869"/>
+<text x="889" y="266.74" font-size="16" fill="#007869" font-weight="700" text-anchor="middle">11.16</text>
+<text x="889" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">6</text>
+<rect x="941" y="285.59000000000003" width="42" height="51.41" rx="3" fill="#007869"/>
+<text x="962" y="275.59000000000003" font-size="16" fill="#007869" font-weight="700" text-anchor="middle">9.52</text>
+<text x="962" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">8</text>
+<rect x="1014" y="298.07" width="42" height="38.93" rx="3" fill="#007869"/>
+<text x="1035" y="288.07" font-size="16" fill="#007869" font-weight="700" text-anchor="middle">7.21</text>
+<text x="1035" y="363" font-size="16" fill="#112a41" font-weight="700" text-anchor="middle">16</text>
+<text x="851" y="390" font-size="15" fill="#476075" font-weight="400" text-anchor="middle">Concurrent requests</text>
+</g>
+</svg>

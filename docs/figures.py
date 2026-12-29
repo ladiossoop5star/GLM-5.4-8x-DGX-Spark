@@ -147,11 +147,73 @@ def split():
     return f.svg()
 
 
+def main_table(prefix, count):
+    lines = (ROOT.parent / 'README.md').read_text().splitlines()
+    start = next(i for i, row in enumerate(lines) if row.startswith(prefix)) + 2
+    values = [line.strip('|').split('|') for line in lines[start:start+count]]
+    if len(values) != count or lines[start+count].startswith('|'):
+        raise ValueError(f'Check the number of rows in {prefix}')
+    return [[float(v.strip().rstrip('%').replace(',', '')) for v in row] for row in values]
+
+
+def decode():
+    values = main_table('| Requests | Coding |', 6)
+    f = Figure(436, 'Output throughput by concurrency',
+               'Five equally weighted tasks. Total speed rises from 26.68 to 106.03 tokens '
+               'per second. Average user speed falls from 26.68 to 7.21.', '#f3f7fb')
+    f.label(36, 47, 'Decode scaling', 29, INK, 700)
+    f.label(36, 81, 'Five workloads  /  256 output tokens per request  /  GPU prefix cache  /  MTP2', 17, MUTED)
+    for start, color, title, col, ymax in [(24, BLUE, 'Total output', 6, 120),
+                                           (570, TEAL, 'Mean per user', 7, 30)]:
+        f.rect(start, 105, 526, 302, '#ffffff', 12)
+        f.label(start+22, 142, title, 21, INK, 700)
+        f.label(start+502, 142, 'tok/s', 17, MUTED, 400, 'end')
+        for step in range(3):
+            y = 337 - step*81
+            f.line(start+61, y, start+(72 if step == 2 else 506), y, LINE, 1)
+            f.label(start+49, y+5, str(step*ymax//2), 15, MUTED, 400, 'end')
+        for i, row in enumerate(values):
+            x = start + 100 + 73*i
+            height = round(162*row[col]/ymax, 2)
+            f.rect(x-21, 337-height, 42, height, color, 3)
+            f.label(x, 327-height, f'{row[col]:.2f}', 16, color, 700, 'middle')
+            f.label(x, 363, str(int(row[0])), 16, INK, 700, 'middle')
+        f.label(start+281, 390, 'Concurrent requests', 15, MUTED, 400, 'middle')
+    return f.svg()
+
+
+def context():
+    values = main_table('| Input tokens | Cold tok/s |', 9)
+    f = Figure(563, 'Cold processing rate and time to first token',
+               'One request at a time. Each row compares an uncached input with an '
+               'identical prompt replayed from the GPU cache.', '#f3f7fb')
+    f.label(36, 47, 'From 4,096 tokens to a near-full context', 28, INK, 700)
+    f.label(36, 81, 'Single request  /  zero initial hits  /  one output token on the cold pass', 17, MUTED)
+    f.rect(24, 106, 1072, 427, '#ffffff', 12)
+    for x, text, color, anchor in [(48, 'Input tokens', INK, 'start'),
+                                    (225, 'Cold prefill  ·  tok/s', BLUE, 'start'),
+                                    (863, 'Cold TTFT', INK, 'end'),
+                                    (1060, 'GPU replay', TEAL, 'end')]:
+        f.label(x, 143, text, 17, color, 700, anchor)
+    f.line(48, 162, 1060, 162, LINE, 1)
+    for i, (length, speed, cold, warm, *_) in enumerate(values):
+        y = 193 + i * 39
+        f.label(48, y, f'{length:,.0f}', 18, INK, 700)
+        width = round(380*speed/800, 2)
+        f.rect(225, y-15, 380, 17, '#e5edf8', 3)
+        f.rect(225, y-15, width, 17, BLUE, 3)
+        f.label(688, y, f'{speed:.2f}', 17, BLUE, 700, 'end')
+        f.label(863, y, f'{cold:,.2f} s', 17, INK, 400, 'end')
+        f.label(1060, y, f'{warm:.2f} s', 17, TEAL, 700, 'end')
+    return f.svg()
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='compare checked-in SVGs without writing')
     args = parser.parse_args()
-    for name, generate in [('topology', topology), ('restart', performance), ('prefill', split)]:
+    for name, generate in [('topology', topology), ('restart', performance), ('prefill', split),
+                           ('decode', decode), ('context', context)]:
         output = ROOT / 'assets' / f'{name}.svg'
         svg = generate()
         ElementTree.fromstring(svg)
