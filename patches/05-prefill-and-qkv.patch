@@ -1,0 +1,139 @@
+--- a/vllm/model_executor/layers/sparse_attn_indexer.py
++++ b/vllm/model_executor/layers/sparse_attn_indexer.py
+@@ -918,6 +918,25 @@
+             prefill_q, prefill_weights = q_quant[indices], weights[indices]
+             if q_scale is not None:
+                 prefill_q_scale = q_scale[indices]
++        # Long single-stream prefill only. Branch on identical host data across ranks.
++        row_batch = None
++        if (prefill_dcp_world_size == 8 and cp_kv_cache_interleave_size == 1
++                and not has_decode and not use_pcp and indices is None
++                and not use_fp4_cache and not fused_mqa_topk and topk_tokens == 2048
++                and topk_backend == "per_row" and candidate_blocks is None
++                and not current_platform.is_xpu()
++                and prefill_chunks and prefill_chunks[0].max_seqlen_k > 131072
++                and not torch.cuda.is_current_stream_capturing()):
++            from vllm.long8 import RowBatch, eligible
++            # Only complete 8192-row scheduler batches were approved.
++            # Unaligned suffixes retain the original path.
++            if (eligible(prefill_chunks) and
++                    prefill_chunks[-1].token_end - prefill_chunks[0].token_start == 8192):
++                logger.info_once("GLM54 DCP8 long prefill row batching active")
++                row_batch = RowBatch(
++                    topk_indices_buffer, prefill_chunks[0].token_start,
++                    prefill_chunks[-1].token_end, logits_dtype, max_model_len,
++                    dcp_rank, get_dcp_group().device_group)
+         for chunk in prefill_chunks:
+             cu_seqlen_ks = chunk.cu_seqlen_ks
+             cu_seqlen_ke = chunk.cu_seqlen_ke
+@@ -1090,6 +1109,33 @@
+                             topk_tokens,
+                         )
+ 
++            if row_batch is not None:
++                assert row_starts is None and row_end - row_start <= dense_rows
++                row_batch.push(row_start, logits, topk_indices)
++                del logits
++                continue
++
++            # GLM-5.4. Shape decisions use global CPU metadata, never a rank-local KV count.
++            if (
++                deinterleave_idx is None and prefill_dcp_world_size == 8
++                and cp_kv_cache_interleave_size == 1 and not use_fp4_cache
++                and not fused_mqa_topk and topk_tokens == 2048
++                and topk_backend == "per_row" and row_starts is None
++                and 512 <= q_slice.shape[0] <= min(8192, dense_rows)
++                and 8 <= chunk.max_seqlen_k <= 65535
++                and not torch.cuda.is_current_stream_capturing()
++            ):
++                from vllm.hfx_index import exchange
++                from vllm.model_executor.kernels.attention.dsa.dcp_indexer_cutedsl import (
++                    dcp_topk_score_bits, dcp_topk_id_bits,
++                )
++                logger.info_once("GLM54 compact FP32 indexer exchange active")
++                exchange(logits, row_ends.contiguous(), topk_indices, chunk.max_seqlen_k,
++                         dcp_topk_score_bits(logits_dtype), dcp_topk_id_bits(max_model_len),
++                         get_dcp_group().device_group)
++                del logits
++                continue
++
+             if deinterleave_idx is None:
+                 # Under the PCP path the top-k already ran over the whole
+                 # context.
+@@ -1107,6 +1153,9 @@
+                 )
+             # Free this chunk's logits before the next chunk allocates its own.
+             del logits
++
++        if row_batch is not None:
++            row_batch.finish()
+ 
+     if has_decode:
+         decode_metadata = attn_metadata_narrowed.decode
+--- a/vllm/v1/attention/ops/sm12x_sparse_mla.py
++++ b/vllm/v1/attention/ops/sm12x_sparse_mla.py
+@@ -90,6 +90,7 @@
+     HEAD_BLOCK: tl.constexpr,
+     BLOCK_N: tl.constexpr,
+     NUM_SPLITS: tl.constexpr,
++    KV_POLICY: tl.constexpr = "evict_first",
+ ):
+     token = tl.program_id(0).to(tl.int64)
+     hb = tl.program_id(1)
+@@ -131,7 +132,7 @@
+                 rows + nope[None, :],
+                 mask=live_rows,
+                 other=0,
+-                eviction_policy="evict_first",
++                eviction_policy=KV_POLICY,
+             )
+             vals = codes.to(tl.float8e4nv, bitcast=True).to(tl.float32)
+             scale_ptr = (rows + 512).to(tl.pointer_type(tl.float32))
+@@ -139,7 +140,7 @@
+                 scale_ptr + sc_idx[None, :],
+                 mask=live_rows,
+                 other=0.0,
+-                eviction_policy="evict_first",
++                eviction_policy=KV_POLICY,
+             )
+             k_nope = (
+                 (vals.reshape(BLOCK_N, 4, 128) * scales4[:, :, None])
+@@ -151,7 +152,7 @@
+                 rope_ptr + rope[None, :],
+                 mask=live_rows,
+                 other=0.0,
+-                eviction_policy="evict_first",
++                eviction_policy=KV_POLICY,
+             )
+ 
+             scores = tl.dot(q_nope, tl.trans(k_nope)) + tl.dot(q_rope, tl.trans(k_rope))
+@@ -293,6 +294,9 @@
+         HEAD_BLOCK=_HEAD_BLOCK,
+         BLOCK_N=_BLOCK_N,
+         NUM_SPLITS=1,
++        # Neighboring gathered prefill rows repeatedly use the same KV entries.
++        # Keep split/decode, window attention and all other shapes unchanged.
++        KV_POLICY="" if heads == 8 and 128 <= tokens <= 8192 and topk == 2048 else "evict_first",
+         num_warps=4,
+         num_stages=1,
+     )
+--- a/vllm/models/deepseek_v32/attention.py
++++ b/vllm/models/deepseek_v32/attention.py
+@@ -315,7 +315,16 @@
+             positions
+         )
+         # Captured: A-projections (+ indexer A-GEMM on indexer layers).
+-        qkv_lora = self.fused_qkv_a_proj(hidden_states)[0]
++        # Short decode only, full-rank activations, TP8 replicated Marlin weights.
++        projection = self.fused_qkv_a_proj
++        qkv_lora = None
++        if (hidden_states.shape[0] in (3, 6) and not self.sequence_parallel_moe
++                and hidden_states.shape[0] == rope_positions.shape[0]
++                and hasattr(projection, "weight_packed")):
++            from vllm.stripe54 import project
++            qkv_lora = project(projection, hidden_states)
++        if qkv_lora is None:
++            qkv_lora = projection(hidden_states)[0]
+         if self.indexer is not None and not self.skip_topk:
+             kw = self.indexer.wk_weights_proj(hidden_states)[0]
+         else:

@@ -116,10 +116,10 @@ class Release(unittest.TestCase):
             self.assertEqual(Path(n).name, n)
             self.assertIn(len(sig), (40, 64))
             self.assertEqual(weights.digest(size, sig).digest_size * 2, len(sig))
-        self.assertEqual(len(assemble.LOCK['outputs']), 39)
+        self.assertEqual(len(assemble.LOCK['outputs']), 42)
         for name, h in assemble.LOCK['scheduler'].items():
             assemble.verify(ROOT / 'scheduler' / name, h)
-        for name in ['gather54.py', 'select54.py']:
+        for name in ['gather54.py', 'select54.py', 'hfx_index.py', 'long8.py', 'stripe54.py']:
             assemble.verify(ROOT / 'patches' / name, assemble.LOCK['outputs']['vllm/' + name])
 
     def test_integrity_failure(self):

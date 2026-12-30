@@ -1,0 +1,131 @@
+--- a/csrc/quantization/marlin/stripe54.cu
++++ b/csrc/quantization/marlin/stripe54.cu
+@@ -215,7 +215,7 @@
+           const bool is_zp_float   // is zero point of float16 type?
+           >
+ __global__ void Marlin(
+-    const int4* __restrict__ A0,  // fp16 input matrix of shape mxk
++    const int q_rank, const int4* __restrict__ A0,  // fp16 input matrix of shape mxk
+     const int4* __restrict__ B,   // 4bit quantized weight matrix of shape kxn
+     int4* __restrict__ C0,        // fp16 output buffer of shape mxn
+     int4* __restrict__ C_tmp,     // fp32 tmp output buffer (for reduce)
+@@ -341,13 +341,13 @@
+   int part1_mn_iters = 0;
+   bool in_part2 = false;
+ 
+-  if (global_mn_tiles > gridDim.x) {
+-    part2_mn_tiles = global_mn_tiles % gridDim.x;
+-    if (part2_mn_tiles * 3 <= gridDim.x) part2_mn_tiles += gridDim.x;
+-    part1_mn_iters = (global_mn_tiles - part2_mn_tiles) / gridDim.x;
+-  }
+-
+-  int iters = div_ceil(k_tiles * part2_mn_tiles, gridDim.x);
++  if (global_mn_tiles > 48) {
++    part2_mn_tiles = global_mn_tiles % 48;
++    if (part2_mn_tiles * 3 <= 48) part2_mn_tiles += 48;
++    part1_mn_iters = (global_mn_tiles - part2_mn_tiles) / 48;
++  }
++
++  int iters = div_ceil(k_tiles * part2_mn_tiles, 48);
+ 
+   if constexpr (group_blocks != -1) {
+     if (group_blocks >= thread_k_blocks) {
+@@ -359,8 +359,15 @@
+     }
+   }
+ 
++  // long8 modification. Each CTA processes one original K stripe intersected
++  // with exactly one owned 64-channel column tile. Up to 3 stripes per tile.
++  int local_col = blockIdx.x / 3;
++  int owned = q_rank*5 + local_col;
++  if (local_col >= 5 + int(q_rank == 7)) return;
++  int stripe_id = owned * k_tiles / iters + blockIdx.x % 3;
++  if (stripe_id * iters >= (owned + 1) * k_tiles) return;
+   int slice_row = 0;
+-  int slice_col_par = blockIdx.x;
++  int slice_col_par = stripe_id;
+   int slice_col;
+   int slice_iters =
+       k_tiles;  // number of threadblock tiles in the current slice
+@@ -372,12 +379,12 @@
+   int par_id = 0;
+   int locks_off = 0;
+ 
+-  if (part2_mn_tiles >= gridDim.x) {
++  if (part2_mn_tiles >= 48) {
+     // when part2_mn_tiles >= sms
+     // then there are at most $sms$ conflict tile blocks
+-    locks_off = blockIdx.x;
++    locks_off = stripe_id;
+   } else {
+-    locks_off = (iters * blockIdx.x) / k_tiles - 1;
++    locks_off = owned - 1;
+   }
+ 
+   // Compute all information about the current slice which is required for
+@@ -385,8 +392,8 @@
+   bool first_init = true;
+   auto init_part2_slice = [&]() {
+     slice_iters =
+-        iters * (blockIdx.x + 1) - (k_tiles * slice_col_par + slice_row);
+-    if (slice_iters < 0 || slice_col_par >= part2_mn_tiles) slice_iters = 0;
++        iters * (stripe_id + 1) - (k_tiles * slice_col_par + slice_row);
++    if (slice_iters < 0 || slice_col_par != owned || slice_col_par >= part2_mn_tiles) slice_iters = 0;
+     if (slice_iters == 0) return;
+     if (slice_row + slice_iters > k_tiles) slice_iters = k_tiles - slice_row;
+     slice_count = 1;
+@@ -396,7 +403,7 @@
+       int col_off = col_first - k_tiles * slice_col_par;
+       slice_count = div_ceil(k_tiles - col_off, iters);
+       if (col_off > 0) slice_count++;
+-      int delta_first = iters * blockIdx.x - col_first;
++      int delta_first = iters * stripe_id - col_first;
+       if (delta_first < 0 || (col_off == 0 && delta_first == 0))
+         slice_idx = slice_count - 1;
+       else {
+@@ -404,7 +411,7 @@
+         if (col_off > 0) slice_idx--;
+       }
+     }
+-    if (part2_mn_tiles >= gridDim.x) {
++    if (part2_mn_tiles >= 48) {
+       if (slice_count > 1 && slice_idx == slice_count - 1) {
+         locks_off++;
+       }
+@@ -455,8 +462,8 @@
+   auto init_slice = [&]() {
+     if (!in_part2 && !part1_mn_iters) {
+       in_part2 = true;
+-      slice_col_par = (iters * blockIdx.x) / k_tiles;
+-      slice_row = (iters * blockIdx.x) % k_tiles;
++      slice_col_par = owned;
++      slice_row = max(0, iters * stripe_id - owned * k_tiles);
+       slice_col = (slice_col_par + global_mn_tiles - part2_mn_tiles) % n_tiles;
+       par_id = (slice_col_par + global_mn_tiles - part2_mn_tiles) / n_tiles;
+       A = A0 + 16 * thread_m_blocks / 8 * par_id * lda;
+@@ -1519,7 +1526,7 @@
+         write_result(last);
+       slice_row = 0;
+       if (!in_part2) {
+-        slice_col_par += gridDim.x;
++        slice_col_par += 48;
+       } else {
+         slice_col_par++;
+         slice_col++;
+@@ -1565,3 +1572,16 @@
+ }  // namespace MARLIN_NAMESPACE_NAME
+ 
+ #endif
++
++
++#define BF vllm::kBFloat16.id()
++#define INT8B vllm::kUint8b128.id()
++#define QKERNEL marlin::Marlin<BF,INT8B,BF,BF,128,1,4,8,true,4,8,false>
++extern "C" int run_stripe(int rank, int m, int4* a,int4* b,int4* scales,int4* c,int4* tmp,int* locks,cudaStream_t stream) {
++    if (m < 1 || m > 8 || rank < 0 || rank > 7) return -1;
++    constexpr int smem=98304;
++    cudaError_t err=cudaFuncSetAttribute(QKERNEL, cudaFuncAttributeMaxDynamicSharedMemorySize,smem);
++    if (err!=cudaSuccess) return (int)err;
++    QKERNEL<<<18,128,smem,stream>>>(rank,a,b,c,tmp,nullptr,scales,nullptr,nullptr,m,2624,6144,6144,locks,false,false,true,smem);
++    return (int)cudaGetLastError();
++}

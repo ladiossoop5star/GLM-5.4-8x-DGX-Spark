@@ -85,7 +85,7 @@ Run `./glm54 init` after preparing all hosts to check identity and create local 
 ./glm54 distribute
 ```
 
-The head retrieves pinned sources, verifies hashes, extracts the necessary stock Python files from a stopped Day-0 container, applies the patches, compiles the verbs library and checks the resulting image without GPU access. Only the generated directory `.build/context` enters Docker. The image tag is `glm54-eight:fp8`. Distribution streams a compressed Docker archive over SSH to two workers at a time, then compares all root filesystem layers. The operation updates that dedicated tag. A failed transfer can leave `.local/image.tar.zst` on the head.
+The head retrieves pinned sources, verifies hashes, extracts the necessary stock Python files from a stopped Day-0 container, applies the patches, compiles the verbs library and SM121a Marlin projection with the pinned CUDA toolchain, and checks the resulting image without GPU access. Rebuild and distribute the full image to all eight ranks when upgrading. The projection loads `/opt/libstripe54.so` from the new image. Only the generated directory `.build/context` enters Docker. The image tag is `glm54-eight:fp8`. Distribution streams a compressed Docker archive over SSH to two workers at a time, then compares all root filesystem layers. The operation updates that dedicated tag. A failed transfer can leave `.local/image.tar.zst` on the head.
 
 ## 4. Download and mount one copy
 

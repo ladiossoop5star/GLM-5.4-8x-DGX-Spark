@@ -25,6 +25,20 @@
     "vllm/v1/worker/gpu/model_runner.py": "26a646d498d070c7ceaea4d886d10bbfb461e55b0c3dc284f24a45d0fff7e9c4"
   },
   "image": "vllm/vllm-openai@sha256:81ec2fad27c37c86ad0cc6bec1ba667d84a249eb837cbdc22ea6066a323138a4",
+  "marlin": {
+    "commit": "f7cfc345b990792972fa1fbde2c08fbc2e52ae18",
+    "files": {
+      "csrc/core/scalar_type.hpp": "8d3671759c43a0219f51e3a1f32c94ef5d70ecc99e264100f4015a781d94bb99",
+      "csrc/quantization/marlin/dequant.h": "30dc6e04fe0650774797b589f17dd858efaa66677a0050be1e9859b012248030",
+      "csrc/quantization/marlin/marlin.cuh": "edaa19c541dfbe5e06e547c0be5bcdc1b78b4bbc68d596b72c41a932e2366926",
+      "csrc/quantization/marlin/marlin_dtypes.cuh": "c9ac32f4d9a14b7f61e56ac1bc26379407705d47ae61da648c7c315a882c8102",
+      "csrc/quantization/marlin/marlin_mma.h": "96916fa81144a9d343416f398fb6fc10c58dfda21d43411ff223911a20b2f52d",
+      "csrc/quantization/marlin/marlin_template.h": "f76a946b8ab86297730cab0a2db145f0ddda60aa057a372393de8d6a255804f6"
+    },
+    "repo": "vllm-project/vllm",
+    "unit": "csrc/quantization/marlin/stripe54.cu",
+    "unit_sha256": "40e7d04f7d49f6af68834b94c6b327c74c5f1f56ef5c4e58e551fb02c51310cc"
+  },
   "outputs": {
     "roce_1shot/roce_1shot_verbs.cpp": "7fd7d0f7e108d9f7ba64bfb12bc1800136d568c2096982d93af97b735ee74616",
     "vllm/config/vllm.py": "379eb37742c646cdc4fac0231fa36061eb2fd5b92eaa34124088857b0029f29f",
@@ -37,10 +51,12 @@
     "vllm/entrypoints/anthropic/protocol.py": "35576cc9ffa5996b7d45207f03f161676782d02c42e77760ee85e4626c4051f3",
     "vllm/entrypoints/anthropic/serving.py": "11cb7690a43ca4df9de24515dc5c500b959eca3b7280678bd5efc2ceb8ecbfd8",
     "vllm/gather54.py": "61f94795158b36399767e3fceac0fc47f3639efc52c0ec6774adfa43818b06da",
+    "vllm/hfx_index.py": "7c1b444eca0f571cc343b3c491b76034564175871716b62103d9204b620e867d",
+    "vllm/long8.py": "a852b7250ec7e2b16081906dae79ff81bbc4580fbf975c54b993dbc80dfe9828",
     "vllm/model_executor/layers/indexer_topk.py": "b85eed22d6b1fe2e34aa4c506be85b8545d2070a15d857411e54a267932d1d4d",
-    "vllm/model_executor/layers/sparse_attn_indexer.py": "60583e59878ec6f200d05bdeb20e44dd120dbffe2ff220717777a96051afb1c4",
+    "vllm/model_executor/layers/sparse_attn_indexer.py": "0ec6f0e34577f876afa70c2cf7be736a730e9fc4164c097357f59c6e232a5cb3",
     "vllm/model_executor/models/config.py": "9abafcbe1f14bc131c42f5e7a4d005c2e7458c42dd48bb1c80330fab1483bc82",
-    "vllm/models/deepseek_v32/attention.py": "a474dab93f24d5c9eb09023199ac7981095f603cc5e05b8f18b4d0ff56b019b3",
+    "vllm/models/deepseek_v32/attention.py": "f61a07baea2df918b3d4aaaae59c9134ff53a0a0c8fec495a3735c386cb87d97",
     "vllm/models/deepseek_v32/nvidia/ops/fused_q_cutedsl.py": "d45cdca6d985ba85d0cbe9cd3fbd22311db3f7d760c5f9696a9f78f3773a5d8c",
     "vllm/models/glm_loop/nvidia/attention.py": "517aab7ffc07b098873f55259017878d188e189afdf04e8fa7791d88da45c2e0",
     "vllm/models/glm_loop/nvidia/model.py": "82b595351c8c111d8d1747aff73cf815c33f06f53d0fa04943738520bbbfd333",
@@ -49,9 +65,10 @@
     "vllm/renderers/hf.py": "ca3791fa4afb511faf6c29b8cea689e49611302d9b7e5afa3a03e020e4682c38",
     "vllm/renderers/tokenized_pieces.py": "e4f6a6cd46c4fbfcbf398c233bab6b6a6827774373112f48eff01c5db10b9bf5",
     "vllm/select54.py": "2ea61216eab6aad6f36a6d7d872bec3515955e7cd26a1d4cd638944bbed73256",
+    "vllm/stripe54.py": "b0f746120d672e11f9c5fcf773874de3ed37b7ba196a0524d9eb4a1147acce87",
     "vllm/v1/attention/backends/mla/flashmla_sparse.py": "083a422b555a61847fd31b61931cf8b836b3bfb7ba3cd78db87cb28f0a549590",
     "vllm/v1/attention/ops/sm12x_nvfp4_mla.py": "5c1fcf4ee9acbae29986ee0d36c50f4c8a2a865da025d6104f2cceb05d56b28b",
-    "vllm/v1/attention/ops/sm12x_sparse_mla.py": "608f1b761841524fdaaa3e1021bf1a8effff5be50b6ce19236070e2f6ffc136c",
+    "vllm/v1/attention/ops/sm12x_sparse_mla.py": "a6be58935ef1952c34617a0df0c6ac0c92e9e3a0c0e07e87068f848b26f66345",
     "vllm/v1/core/kv_cache_coordinator.py": "75c52b2e8dd79a6e2a0fe6e855e29ddb69ad3098abca6baedc08ae510cceaf17",
     "vllm/v1/core/kv_cache_manager.py": "58c2716b994593a4f9d659f6c385f365e0847ac314700756649679f8280bebc7",
     "vllm/v1/core/kv_cache_utils.py": "18142721d3f1e9c15a0993f675100306754bce8f176836050b9e3c6c9d86bf46",

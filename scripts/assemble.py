@@ -52,6 +52,9 @@ def upstream():
              src / name, digest) for name, digest in t['files'].items()]
     jobs += [(f"https://huggingface.co/{w['repo']}/raw/{w['revision']}/serve/patches/{name}",
               src / name, digest) for name, digest in w['patches'].items()]
+    m = LOCK['marlin']
+    jobs += [(f"https://raw.githubusercontent.com/{m['repo']}/{m['commit']}/{name}",
+              src / name, digest) for name, digest in m['files'].items()]
     with cf.ThreadPoolExecutor(4) as pool:
         list(pool.map(fetch, jobs))
     return src
@@ -128,14 +131,26 @@ def assemble(stock, src, out):
         dest = out / name.removeprefix('engine/').removeprefix('overlays/')
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(verify(src / name, digest), dest)
+    # Only the compiler stage uses these six pinned vLLM files.
+    marlin = LOCK['marlin']
+    for name, digest in marlin['files'].items():
+        dest = out / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(verify(src / name, digest), dest)
+    unit = out / marlin['unit']
+    shutil.copyfile(unit.with_name('marlin_template.h'), unit)
     for patch in sorted((ROOT / 'patches').glob('*.patch')):
         subprocess.run(['patch', '--batch', '--forward', '--fuzz=0', '-p1', '-i', str(patch)],
                        cwd=out, check=True)
-    for name in ('gather54.py', 'select54.py'):
+    for name in ('gather54.py', 'select54.py', 'hfx_index.py', 'long8.py', 'stripe54.py'):
         shutil.copyfile(ROOT / 'patches' / name, out / 'vllm' / name)
     for name, digest in sorted(LOCK['willy']['patches'].items()):
         apply_willy(out, verify(src / name, digest))
-    if {str(p.relative_to(out)) for p in out.rglob('*') if p.is_file()} != set(LOCK['outputs']):
+    verify(unit, marlin['unit_sha256'])
+    for name, digest in marlin['files'].items():
+        verify(out / name, digest)
+    expected = set(LOCK['outputs']) | set(marlin['files']) | {marlin['unit']}
+    if {str(p.relative_to(out)) for p in out.rglob('*') if p.is_file()} != expected:
         raise ValueError('Unexpected files in overlay')
     for name, digest in LOCK['outputs'].items():
         verify(out / name, digest)
@@ -147,7 +162,7 @@ def assemble(stock, src, out):
     for name in ('Dockerfile', 'NOTICE', 'LICENSE'):
         shutil.copyfile(ROOT / name, out / name)
     shutil.copytree(ROOT / 'licenses', out / 'licenses')
-    print('Verified 38 vLLM files, dual-rail C++ source and 3 scheduler files.')
+    print('Verified 41 vLLM Python files, Marlin CUDA inputs, verbs C++ and 3 scheduler files.')
 
 
 if __name__ == '__main__':

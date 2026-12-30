@@ -6,7 +6,26 @@ This independent community project has no affiliation with or endorsement from Z
 
 [Quick start](#quick-start) · [Hardware](#hardware-and-model) · [KV capacity](#kv-pool-and-concurrency) · [Decode](#decode-scaling) · [Prefill](#prefill-and-time-to-first-token) · [Long sessions](#concurrent-long-sessions) · [Cache reuse](#prefix-reuse-and-nvme) · [Release notes](RELEASE_NOTES.md)
 
+## Latest eight-node measurements
+
+**DCP8 keeps a shared 5.03M-token FP8 pool.** On the updated reference installation, a cold 131,072-token prompt reached **909 tok/s** and a replay of 139,264 tokens with 139,200 hits reached first token in **0.43 s**. The public build includes the same optimized Python paths and Marlin kernel source. Its configurable transport still needs live validation.
+
+| Updated DCP8 reference | Measured result |
+| --- | ---: |
+| Coding decode, one client, two runs | 29.03 and 27.64 tok/s |
+| Coding decode, two / four clients, aggregate | 43.84 / 60.75 tok/s |
+| Cold 16,384 / 32,768 tokens after warmup | 937 / 982 tok/s |
+| Cold 131,072 tokens | 144.16 s TTFT |
+| 147,456 tokens with 131,008 cached | 20.80 s TTFT |
+| Tool session after the first turn | 99.57% GPU prefix hits, 12/12 calls correct overall |
+
+[What changed in the kernels](docs/benchmarks.md#optimized-dcp8-paths) · [DCP8 vs. DCP4 measurements](docs/dcp-comparison.md) · [Per-case CSV](docs/dcp-comparison.csv)
+
+**Why keep DCP8?** An experimental four-rank context group improved short coding decode but saved only 2.92 s on the 131,072-token cold prompt. It reduced reported KV capacity by 46.9% to 2.67M tokens. The launcher keeps TP8 and DCP8.
+
 ## Performance at a glance
+
+The following tables cover the earlier, broader hardware sweep. Use them for workload mix and concurrency coverage. Only the subset above has been measured with the latest paths.
 
 | Metric | Measured on one eight-node cluster |
 | --- | --- |
@@ -19,7 +38,7 @@ This independent community project has no affiliation with or endorsement from Z
 | Cold prefill | **736.90 tok/s** at 4,096 input tokens, **501.38 tok/s** at 500,000 and **435.35 tok/s** at 999,744 |
 | Reusing a 500,000-token prompt | **997.24 s** to first token cold, **1.24 s** with a matching GPU prefix |
 
-**Which version was tested?** The tables through [concurrent long sessions](#concurrent-long-sessions) come from a 78-case hardware run with dual-rail RoCE, MTP2 and GPU prefix caching. Each case ran once. [Later cache tests](#prefix-reuse-and-nvme) added persistent NVMe and repeated a subset of workloads.
+**Which version was tested?** The tables from this section through [concurrent long sessions](#concurrent-long-sessions) come from a 78-case hardware run with dual-rail RoCE, MTP2 and GPU prefix caching. Each case ran once. [Later cache tests](#prefix-reuse-and-nvme) added persistent NVMe and repeated a subset of workloads.
 
 The configurable transport in this repository passed CPU checks. The controller passed a simulated eight-rank lifecycle. Live inference with the packaged transport remains unverified. See [validation and limitations](docs/benchmarks.md).
 
@@ -201,7 +220,7 @@ curl --fail-with-body http://127.0.0.1:9527/v1/chat/completions \
 | Path | Purpose |
 | --- | --- |
 | [config](config/) | Sanitized inventory example, engine arguments, network settings and source locks |
-| [patches](patches/) | Four ordered diffs and two runtime modules for the eight-rank port |
+| [patches](patches/) | Six ordered patches and five Python helpers for attention, indexing, projection and communication |
 | [scheduler](scheduler/) | Adaptive mixed prefill and decode policy |
 | [scripts/assemble.py](scripts/assemble.py) | Verify inputs, apply local and upstream patches, check final file digests |
 | [scripts/cluster.py](scripts/cluster.py) · [worker.py](scripts/worker.py) | Deployment, NFS mounts, health checks and all-rank watchdog |

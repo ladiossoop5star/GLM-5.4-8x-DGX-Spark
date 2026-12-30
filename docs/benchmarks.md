@@ -8,6 +8,23 @@ The current development tree changes two transport files to take runtime paramet
 
 Read-only diagnostics checked 16 nodes across two installations. Each reported two active RoCEv2 ports with the configured netdev mapping. Busy-host and capacity warnings were expected on the running installations. These probes do not establish cross-host connectivity, model accuracy or throughput.
 
+## Optimized DCP8 paths
+
+The [latest comparison](dcp-comparison.md) reports an eight-node reference installation with the updated paths. Separate experiments below isolate individual changes. They use different inputs and timings, so adding the percentages would overstate the combined benefit.
+
+| Change | Scope | Reference observation |
+| --- | --- | --- |
+| GPU L2 loads | Default eviction policy for gathered FP8 MLA with eight query heads, 128–8,192 tokens and top-k 2,048 | Two cold 16K pairs averaged 862 → 920 tok/s. The single 32K pair measured 852 → 893 tok/s. |
+| Index exchange | Keep FP32 scores, pack local IDs and lengths, restore the original global IDs | Seven alternating cold pairs totaling 90,112 tokens per path took 94.532 → 92.231 s. Six pairs improved. A separate traced 8K case slowed from 7.997 to 8.077 s. |
+| Long prefill | Coalesce the merge of short score windows for a single history over 131,072 tokens and a full 8,192-row batch | Four alternating extensions totaled 49,408 uncached tokens. Combined TTFT fell from 61.490 to 56.842 s, or 804 → 869 tok/s. |
+| TP8 QKV projection | Distribute 41 tiles of 64 columns across eight ranks. Keep the original 48-CTA reduction boundaries and gather the columns. | Two isolated 256-token coding requests improved from 26.32 / 28.39 to 29.22 / 30.23 tok/s. Four-client aggregate decode fell from 62.15 to 60.97 tok/s. |
+
+The L2 policy here refers to the GPU hardware cache. Persistent prefix storage uses the separate NVMe path. The INT8 projection runs only for three or six rows, BF16 activations and the supported replicated weight layout. Other shapes use the original projection. The runtime targets the 48-SM GB10.
+
+**Numerical checks.** An early partial-batch index merge changed the top choice for one 1,025-token log continuation. The deployed path restricts coalescing to complete 8,192-row batches. Three additional full-batch continuations agreed on the top choice. The code, log and JSON probes do not establish equality of the complete distributions. The index kernel checks compare selected ID sets because repeated reference runs can return a different order.
+
+**Build checks.** The locked inputs produced 41 Python files, a C++ transport and a separate CUDA unit. Both libraries compiled in an ARM64 reference container without GPU access. The Marlin SASS dump matched the reference kernel. The assembled files passed checks via read-only mounts, including the Marlin argument guards. End-to-end deployment of the new public image on eight clean hosts remains unverified.
+
 ## Earlier measurements on eight GB10 hosts
 
 These are historical reference results from related configurations. They are not a new benchmark of the packaged image. All profiles used TP8, DCP8, PP1, MTP2, FP8 DS MLA, 39,000,000,000 KV bytes per host, 8,192-token chunks and two RoCE ports. C1 denotes one concurrent request. C8 aggregate counts total generated tokens per second across eight users.

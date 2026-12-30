@@ -4,6 +4,13 @@
 
 This revision prepares the repository for evaluation. The reference systems continue to use their existing installation. There is no tagged production release.
 
+### December 31, 2026 · DCP8 prefill and short decode
+
+- Use the default GPU L2 load policy on selected FP8 sparse prefill shapes, reduce index transfer bytes and merge complete 8,192-row batches on eligible long prompts.
+- Compile a TP8 Marlin projection for three and six rows. The input and weight shapes, original quantization and reduction boundaries remain fixed.
+- Include [DCP8 and DCP4 measurements](docs/dcp-comparison.md) and [case data](docs/dcp-comparison.csv). The supported profile keeps DCP8 for the larger GPU KV pool.
+- Rebuild the image on ARM64 and distribute it to all ranks. The CUDA projection and the five Python helpers are part of the same update. The API, inventory format and model weights stay unchanged.
+
 ### Changes since the initial package
 
 - Added [Apache License 2.0](LICENSE) for project contributions and kept upstream notices separate.

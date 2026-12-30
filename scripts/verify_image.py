@@ -10,6 +10,13 @@ IMAGE = 'glm54-eight:fp8'
 SITE = '/usr/local/lib/python3.14/dist-packages/'
 CHECK = """
 import ast, ctypes, hashlib, json, pathlib, sys
+stripe = ctypes.CDLL('/opt/libstripe54.so')
+launch = stripe.run_stripe
+launch.argtypes = [ctypes.c_int] * 2 + [ctypes.c_void_p] * 7
+launch.restype = ctypes.c_int
+for rank, rows in ((-1, 3), (8, 3), (0, 0), (0, 9)):
+    if launch(rank, rows, *([None] * 7)) != -1:
+        sys.exit('invalid Marlin dimensions accepted')
 lib = ctypes.CDLL('/opt/flash-syslib/libroce_1shot_verbs.so')
 if not hasattr(lib, "roce_dual_create") or (lib.roce_ar_world(), lib.roce_ar_rails()) != (8, 2):
     sys.exit("wrong ABI")
@@ -19,7 +26,7 @@ for name, digest in json.load(sys.stdin).items():
         sys.exit('digest mismatch: '+name)
     if name.endswith('.py'):
         ast.parse(data, filename=name)
-print("Verified deployed Python, policy and 8x2 verbs ABI", flush=True)
+print("Verified deployed Python, policy, Marlin entry point and 8x2 verbs ABI", flush=True)
 """
 
 
